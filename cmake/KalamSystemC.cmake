@@ -1,0 +1,68 @@
+# =============================================================================
+# Ignytion IO — DKSF-VP
+# Copyright (c) 2026 Ignytion IO. All rights reserved.
+# Author      : Soumyajeet Mandal <soumyajeet.mandal@ignytion.io>
+# File        : KalamSystemC.cmake
+# Created     : 2026-11-14
+# Description : Pinned SystemC/CCI SDK selection for Linux.
+# =============================================================================
+# Pinned Linux SDK selection. Consumers still link the standard imported targets.
+include_guard(GLOBAL)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  message(FATAL_ERROR "KALAM_PIN_REFUSED: this SDK pin covers Linux only")
+endif()
+file(REAL_PATH "$ENV{HOME}/Crucible/tools/cmake/4.4.5/cmake/bin/cmake" _kalam_cmake)
+file(REAL_PATH "${CMAKE_COMMAND}" _kalam_actual_cmake)
+if(NOT CMAKE_VERSION VERSION_EQUAL "4.4.5" OR NOT _kalam_actual_cmake STREQUAL _kalam_cmake)
+  message(FATAL_ERROR "KALAM_PIN_REFUSED: select CMake 4.4.5 as igny installs it (~/Crucible/tools/cmake/4.4.5)")
+endif()
+set(KALAM_SYSTEMC_PREFIX "$ENV{HOME}/Crucible/tools/systemc/3.0.2/systemc" CACHE PATH "SystemC/CCI SDK as igny installs it")
+file(REAL_PATH "$ENV{HOME}/Crucible/tools/systemc/3.0.2/systemc" _kalam_admitted_sdk)
+file(REAL_PATH "${KALAM_SYSTEMC_PREFIX}" KALAM_SYSTEMC_PREFIX_REAL)
+if(NOT KALAM_SYSTEMC_PREFIX_REAL STREQUAL _kalam_admitted_sdk)
+  message(FATAL_ERROR "KALAM_PIN_REFUSED: SDK must be ~/Crucible/tools/systemc/3.0.2/systemc as igny installs it")
+endif()
+
+function(kalam_require_same_path actual expected description)
+  file(REAL_PATH "${actual}" _actual)
+  file(REAL_PATH "${expected}" _expected)
+  if(NOT EXISTS "${actual}" OR NOT _actual STREQUAL _expected)
+    message(FATAL_ERROR "KALAM_PIN_REFUSED: ${description}: ${actual}; expected ${expected}")
+  endif()
+endfunction()
+
+# Pin both packages: SystemCCCI's find_dependency must not find a host kernel.
+foreach(_package SystemCLanguage SystemCCCI)
+  set(_expected_dir "${KALAM_SYSTEMC_PREFIX_REAL}/lib/cmake/${_package}")
+  if(DEFINED ${_package}_DIR)
+    kalam_require_same_path("${${_package}_DIR}" "${_expected_dir}" "${_package} config directory")
+  endif()
+  set(${_package}_DIR "${_expected_dir}" CACHE PATH "Pinned SDK package" FORCE)
+endforeach()
+find_package(SystemCCCI CONFIG REQUIRED)
+foreach(_target SystemC::systemc SystemC::cci)
+  get_target_property(_includes ${_target} INTERFACE_INCLUDE_DIRECTORIES)
+  if(NOT _includes)
+    message(FATAL_ERROR "KALAM_PIN_REFUSED: missing includes on ${_target}")
+  endif()
+  foreach(_include IN LISTS _includes)
+    kalam_require_same_path("${_include}" "${KALAM_SYSTEMC_PREFIX_REAL}/include" "${_target} include")
+  endforeach()
+  get_target_property(_configs ${_target} IMPORTED_CONFIGURATIONS)
+  if(NOT _configs)
+    message(FATAL_ERROR "KALAM_PIN_REFUSED: missing imported configurations on ${_target}")
+  endif()
+  if(_target STREQUAL "SystemC::systemc")
+    set(_library "${KALAM_SYSTEMC_PREFIX_REAL}/lib/libsystemc.so.3.0.2")
+  else()
+    set(_library "${KALAM_SYSTEMC_PREFIX_REAL}/lib/libcci.so.1.0.2")
+  endif()
+  foreach(_config IN LISTS _configs)
+    string(TOUPPER "${_config}" _config_upper)
+    get_target_property(_location ${_target} IMPORTED_LOCATION_${_config_upper})
+    kalam_require_same_path("${_location}" "${_library}" "${_target} ${_config} library")
+  endforeach()
+endforeach()
+message(STATUS "KALAM_SDK_INCLUDE=${KALAM_SYSTEMC_PREFIX_REAL}/include")
+message(STATUS "KALAM_SYSTEMC_LIBRARY=${KALAM_SYSTEMC_PREFIX_REAL}/lib/libsystemc.so.3.0.2")
+message(STATUS "KALAM_CCI_LIBRARY=${KALAM_SYSTEMC_PREFIX_REAL}/lib/libcci.so.1.0.2")

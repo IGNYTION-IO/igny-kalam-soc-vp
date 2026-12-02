@@ -1,0 +1,17 @@
+/* =============================================================================
+ * Ignytion IO — DKSF-VP
+ * Copyright (c) 2026 Ignytion IO. All rights reserved.
+ * Author      : Soumyajeet Mandal <soumyajeet.mandal@ignytion.io>
+ * File        : layout.ld.in
+ * Created     : 2026-11-26
+ * Description : Linker symbols expanded from the generated memory map.
+ * ============================================================================= */
+/* Expanded by the Makefile with the C preprocessor against the generated kalam.h.
+ * Each KALAM_LD line becomes one linker symbol in $(BUILD)/kalam_layout.ld.
+ * A name kalam.h does not define stays unexpanded and stops the build. */
+#include "kalam.h"
+KALAM_LD __kalam_imem_base IMEM_BASE
+KALAM_LD __kalam_imem_bytes IMEM_BYTES
+KALAM_LD __kalam_dmem_base DMEM_BASE
+KALAM_LD __kalam_dmem_bytes DMEM_BYTES
+KALAM_LD __kalam_sim_exit SOC_SIMCTL0_EXIT_ADDR

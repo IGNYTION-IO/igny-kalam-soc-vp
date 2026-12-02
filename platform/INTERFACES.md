@@ -1,0 +1,233 @@
+# Kalam-SoC platform interfaces
+
+The runner and RTL integration boundaries in this document are designs, not yet
+implemented. The gated UT/LT entry point described under the debug binding
+integration section is implemented. See the [execution skeleton](README.md) for the
+current platform entry points.
+
+Authority: Spec v1.2 CORE-01..13, KSB-01..05, MEM-01..04, MAP-01..07,
+RST-01..03, TOP-03 and SIM-01. Existing register/configuration generators,
+the shared ISS and the IP library retain their responsibilities.
+
+## Runner-facing session
+
+The runner owns command-line/TOML parsing, ELF parsing, firmware build
+provenance and host exit-code mapping. The platform owns SystemC composition,
+clock/control publication, admission to the boot window, execution and final
+settlement. The platform receives decoded words; it does not parse ELF files.
+
+The proposed C++ source API is:
+
+| Operation | Input | Result |
+| --- | --- | --- |
+| `make_session(plan)` | Resolved chip profile, selected rungs, boot policy and a positive whole-run cycle budget | A session owning the sole root module `soc`, or a typed configuration refusal |
+| `session.stage_imem(words)` | Complete list of `{byte_address, uint32_value}` words in little-endian instruction order | Validated immutable staging data, or a typed load refusal; no memory write yet |
+| `session.run()` | No additional configuration; consumes the staged image and original plan | One execution/settlement and a final `run_report` |
+| `session.report()` | None | Pure snapshot; final report after `run`, phase/error information before it |
+
+One session and one SystemC elaboration are supported per process. A session
+is single-use: staging is accepted only before execution, and a second run or
+a post-start preset change is refused. Destruction follows kernel completion.
+Backdoor boot requires exactly one successful staging transaction; staging
+again is refused. Configuration/load errors retain `phase`, `component`,
+`code`, `question` and `detail`. Pre-run reports preserve uninitialized/invalid
+state rather than presenting unavailable values as zero.
+The existing one-shot CPU thread must be extended for the boot barrier below;
+calling `run_cycles` again after its bounded run is not a resume mechanism.
+
+Before construction, the runner registers one CCI broker and installs its
+validated presets. The session uses that broker and the existing per-instance
+CCI parameters. No second configuration store or private broker is introduced.
+The platform rechecks composition/profile consistency and refuses unconsumed
+presets under `soc`; the runner rejects unsupported application settings too.
+Values lock at elaboration. A missing required IP/backend/source is a refusal,
+never a fixture substituted into the production composition.
+
+The budget counts whole-run logical cycles, including bootstrap, reset/hold
+and halted clocks. UT keeps kernel time zero and reports these as logical
+steps; its counter IP retains the instruction-based abstraction. LT/RTL
+report kernel ticks, tick resolution, period and settled edge separately.
+
+## Debug binding integration
+
+`kalam_platform_debug_session` is available when the decoded platform and
+both debugger libraries are present. Its entry point is
+`kalam/platform/debug_session.hpp`. The caller installs CCI presets,
+selects UT or LT with quantum 1, provides the original positive cycle
+budget and stages decoded IMEM words. Before starting, the caller can read
+the session's target description and construct its protocol session. The
+optional endpoint in the plan describes the caller-owned listener.
+
+Call `advance(stop_sink)` on the SystemC owner executor. A call goes
+through the debug binding's gate driver. It reports running, a parked
+stop, or completion. A parked stop is sent to the sink once per sequence.
+Poll it without advancing time, or arm it with the target's `resume` and
+call `advance` again. A terminal report distinguishes full-width committed
+EXIT, budget exhaustion and failure. The CPU snapshot is the last settled
+one when the binding can supply it. A kernel or host-driver error without
+a settled stop has a diagnostic and no fabricated snapshot. The report is
+committed before notifying the stop sink. A sink exception propagates to the
+caller with the settled report still available. ELF parsing, socket lifecycle
+and host-code mapping remain with the runner.
+
+The gate drains current-time activity, settles the current published edge
+and drains again. A settlement callback may therefore be asked to settle
+the same edge more than once. It must consume only new work and preserve
+already committed effects. The session uses the binding's existing
+settlement path. The boot loader still requires LT kernel time in the
+load cycle, at or after its opening edge and before its closing edge.
+
+## Backdoor loading lifecycle
+
+The runner validates ELF architecture and segments against the resolved
+Harvard profile. It stages aligned, in-range IMEM words. Misaligned,
+overlapping or out-of-range staging is refused before any execution. No load
+address is silently aliased, truncated or redirected to DMEM. ELF decoding,
+padding/coalescing segments into words and unsupported initialized-data
+diagnostics remain with the runner.
+
+The backdoor boot policy runs these phases in order:
+
+1. Assert reset and hold; establish initialized state through the real views.
+   Release reset while keeping hold asserted.
+2. Reach a load cycle `c` for which **both** `ctrl(c-1)` and `ctrl(c)` have
+   `rst_n=true` and `boot_hold=true`, after a real initialization/reset step.
+   This is the memory library's backdoor admission window.
+3. At LT, park the initiator at a boot barrier: settle through edge `c` using
+   earlier frames, publish the held current frame with `retire=false`, then
+   load without advancing to edge `c+1`. At UT, call the memory's `reset()`
+   **then** `set_boot_hold(true)` before loading, as its public contract requires.
+4. Apply each IMEM word once through the memory's debug transport, four
+   enabled bytes at a word-aligned offset. A short transfer or typed failure
+   aborts boot; no instruction executes from a partial image. Repeated
+   observation/reporting does not replay writes.
+5. Release hold through the platform's control protocol, preserving memories.
+   Timed release must be planned before run-ahead, with all initiators bounded
+   at the barrier. It cannot be inserted behind published/executed history.
+   The first permitted instruction fetch is from PC zero after synchronization.
+
+Loading at elaboration or in the first held cycle is not admitted. No reset
+that would erase the loaded image is inserted between load and execution.
+The initial implementation may use a fully predeclared boot-control script;
+interactive control changes remain unsupported until their barriers exist.
+Other boot policies, including real SPI boot, require their own implemented
+path and admission; this contract supplies no synthetic SPI completion.
+
+## Completion and report
+
+`run_report.completion` distinguishes an observed committed EXIT, budget
+exhaustion, and a framework/model failure. Configuration and staging refusals
+also carry phase and diagnostic information; they cannot produce a run PASS.
+Architectural halt state and its cause/PC are separate report fields. A halt
+does not fabricate EXIT; without EXIT the bounded run remains non-success.
+Only actual EXIT with value zero can represent firmware success. The runner
+maps these results to documented host exit codes.
+
+EXIT is an ordinary retiring store. The composition registers the simctl
+range as a commit barrier, and the real target requests stop when its effect
+commits. Every participant, including counters, finishes that closing edge
+before stop/reporting. Budget exhaustion settles its valid final boundary.
+On failure, report the last fully settled edge and any virtual lead; do not
+drain a failed instruction's prospective closing edge or present speculative
+state as a settled SoC result. A broken target that already advanced kernel
+time cannot be rolled back or reported as a successful run.
+
+The report includes:
+
+- the effective profile, regmap/source identity, full configuration digest,
+  canonical records and default/variant label;
+- each constructed component's full name, actual rung and selected model or
+  student view, plus deviations and unsupported scope;
+- effective CCI values with class/default/source metadata, separately from
+  simulation options;
+- CPU PC/register/halt state, logical cycle/retirement counts, settled time,
+  completion/EXIT value and typed diagnostics with component, code and question;
+- each IP's own statistics object, aggregated without recomputing its values;
+  PUTC records from the real simctl path and runner-supplied firmware provenance.
+
+Chip identity comes from the shared configuration helper and matching
+generated profile; the session checks it against actual chip values and
+inventory before supplying it to IP views. Rung, model/student choice,
+quantum, tracing and stimulus do not change chip identity. Unsupported chip
+profiles are refused; a default label is never attached to mismatching
+runtime values. Extending the helper's admitted domains is separate work.
+
+## CPU factory and stable hierarchy
+
+The platform owns the composition point `make_cpu_endpoint`, called while
+the parent `soc` hierarchy is active, after presets are installed and before
+simulation. It constructs exactly one physical CPU instance, **`soc.cpu0`**.
+The physical inventory name/kind stays `soc.cpu0`/`rv32i` across UT, LT and RTL.
+
+UT/LT use the shared ISS views. The RTL provider supplies a CPU endpoint at
+that same name, with its generated core wrapper beneath **`soc.cpu0.core`**.
+`soc.cpu0.abstraction` selects the backend; the proposed RTL whole-core
+selector is `soc.cpu0.core.view = model | student`. Sub-block selectors,
+when structural sources exist, descend from that core. These are SystemC/CCI
+hierarchy names, not invented SV ports. Only constructed, implemented
+selectors are admitted; an unknown selector or missing source is refused.
+
+The provider receives the platform clock/control context, shared execution
+services and report attachment point. It owns the concrete generated wrapper
+and KSB pin adapter; the platform owns their lifetime and external bindings.
+Selecting RTL does not implicitly execute a second ISS. A later explicit
+shadow-checking mode would be reported separately and would not add a physical
+CPU to chip identity. Exact C++ endpoint declarations follow the reviewed
+source port list and provider implementation; no SV pin signature is frozen
+by this document.
+
+## Shared timing and endpoint boundary
+
+The timed platform owns one 25 MHz `sc_clock` and one two-flop synchronizer
+per raw reset/hold control. UT has no clock binding. The clock phase aligns
+with the current execution domain: time zero is the origin; active closing
+edges `k >= 1` occur at `k * period`. The first active edge is one period
+after the origin. A provider creates no private clock or synchronizer.
+Mixed rungs require implemented adapters and run with the most detailed
+component's timing. A UT target in that composition still reports UT and
+its timing deviations; a clock binding does not establish cycle accuracy.
+Unsupported mixes are refused.
+
+Raw defaults before the first event are `reset_n=false`, `boot_hold=true`.
+The reset stages start at zero; the hold stages start at one (RST-04).
+Synchronized reset is asserted and hold is high in cycles 0 and 1. At each
+edge, both hold stages reset to one if the previous synchronized `rst_n`
+is low; otherwise they shift raw hold over two clocks. Raw events sample
+**strictly before** an edge; an event exactly on an edge first samples on
+the next edge. Simultaneous raw reset release and hold release at time zero
+therefore releases synchronized reset in cycle 2 and hold in cycle 4.
+This default also applies to runs with no time-zero event.
+
+Cycle `c` spans edges `c` to `c+1`. Timed core inputs during that cycle are
+the already-synchronized `ctrl(c)` levels. At edge `c+1`, RTL must see these
+old levels; the platform drives the next cycle's signal levels only in the
+following update phase. The edge-indexed frame is authoritative, so process
+registration order cannot select a different reset/hold value.
+
+The logical endpoint contract is:
+
+| Boundary | Required behavior |
+| --- | --- |
+| Fetch | Separate pure IMEM read, aligned word, before current-cycle retirement publication; requires history only through `c-1`. Preserve MEM-01's fetch aliasing. No KSB receipt or side effect. |
+| Data | Standard TLM-2.0, original byte address/width/enables and shared typed status. The decoder handles the Harvard/map rules; it never routes LSU accesses to IMEM. |
+| Retirement | One stable prospective intent per cycle, prepared from valid pre-edge instruction/result. Publish through existing execution services before any observer advances to `c+1`. Reset/hold suppression takes priority. Missing/late publication is a model failure, not inferred `false`. |
+| Closing edge | Consume admitted read receipts and stores exactly once, with the IP's reset/cancellation priorities; then settle all participants before pause, EXIT or final report. |
+
+An RTL combinational fetch/decode/data chain may evaluate several times.
+Its adapter must use pure peeks while values settle, then create/consume the
+single real access/receipt for the valid cycle. It must not call side-effecting
+`b_transport` for every delta change or infer retirement from post-edge PC.
+The supplied core/port specification must establish how the provider obtains
+fetch, request, halt and retirement evidence. Until that source exists, the
+logical boundary above does not authorize fabricated RTL pins.
+
+## Implementation gates
+
+The contract requires real memory, decoder and simctl integration, the boot
+barrier/lifecycle extension, configuration-identity admission and the concrete
+endpoint API. None is implemented by this document. RTL binding additionally
+requires the supplied port list and package; an independently wrapped probe
+does not establish a Kalam CPU interface. Implementation must test boot-window
+admission, raw defaults, repeated-use refusals, exact test inventory, typed
+failure propagation, EXIT/counter settlement and identity consistency before
+the runner advertises a runnable preset.

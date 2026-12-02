@@ -1,0 +1,3434 @@
+{
+  "schema_version": 1,
+  "product": "Kalam-SoC",
+  "contract_status": "audit_candidate",
+  "source_version": {
+    "label": "Spec v1.2",
+    "title_blocks": "v1.2",
+    "page_headers": "unversioned",
+    "selection": "document_title",
+    "references": [
+      "SPEC:12:p17-18"
+    ]
+  },
+  "sources": [
+    {
+      "id": "SWIG",
+      "filename": "Dksf-docs/Kalam-SoC Software Interface and Programming Guide.pdf",
+      "sha256": "0a843bc7237fae8f595207b24912a61788ec9b19a08b4b91e8db1e315ab68a89"
+    },
+    {
+      "id": "SPEC",
+      "filename": "Dksf-docs/Kalam-SoC Specification.pdf",
+      "sha256": "8aee1e9729e116a48b1c7c2a482f3d1f62893841d8c20bb669d439a6b8122cf3"
+    },
+    {
+      "id": "ARCH-VP",
+      "filename": "Dksf-docs/Kalam-SoC Architecture and Virtual Prototype.pdf",
+      "sha256": "aae07e989df0e773c97c0fdde72299e8b56d4ba0d0d85d67d07c0bbc7ffe29dc"
+    }
+  ],
+  "policies": {
+    "scope": "spec_defaults_only",
+    "unknown_values": "remain_null_and_block_affected_behavior",
+    "reset_null": "unknown_or_not_storage_as_reset_kind_says_never_zero_by_default",
+    "field_width_null": "unknown_never_infer_32_from_register_width",
+    "parameter_names": "contract_symbols_not_frozen_runtime_cci_paths",
+    "access": {
+      "rw": "read_write",
+      "ro": "read_only_writes_ignored_without_read_effect",
+      "wo": "write_only_reads_zero",
+      "w1c": "write_one_to_clear",
+      "mixed": "access_is_per_field"
+    },
+    "classification": {
+      "specified": "specified",
+      "vp_modeling_choice": "VP modeling choice",
+      "undefined": "undefined",
+      "needs_clarification": "needs specification clarification"
+    },
+    "peripheral_subword": {
+      "classification": "undefined",
+      "action": "report_unsupported_no_conformance_result",
+      "references": [
+        "MAP-03"
+      ]
+    },
+    "unmapped": {
+      "classification": "specified",
+      "read": 0,
+      "write": "ignore",
+      "halts": false,
+      "references": [
+        "MAP-02"
+      ]
+    },
+    "stores": "commit_at_closing_rising_edge_with_byte_enables",
+    "reads": "combinational_value_side_effect_at_closing_rising_edge",
+    "references": [
+      "KSB-01",
+      "KSB-02",
+      "KSB-03"
+    ],
+    "register_access_references": [
+      "SPEC:3:p3"
+    ],
+    "registerless_offsets": {
+      "classification": "specified",
+      "read": 0,
+      "write": "ignore",
+      "halts": false,
+      "references": [
+        "MAP-06"
+      ]
+    }
+  },
+  "address_decode": {
+    "region_bits": [
+      31,
+      28
+    ],
+    "peripheral_slot_bits": [
+      11,
+      8
+    ],
+    "peripheral_offset_bits": [
+      7,
+      0
+    ],
+    "ignored_peripheral_bits": [
+      27,
+      12
+    ],
+    "free_instance_slots": [
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "references": [
+      "MAP-01",
+      "MAP-05"
+    ],
+    "unselected_top_nibbles": [
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "unselected_peripheral_slots": [
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ]
+  },
+  "memories": [
+    {
+      "name": "imem",
+      "base": 0,
+      "default_bytes": 1024,
+      "parameter": "IMEM_BYTES",
+      "word_bits": 32,
+      "fetch": true,
+      "load_store": false,
+      "boot_write": "only_while_boot_hold",
+      "reset": 0,
+      "boot_hold_clears": false,
+      "alias": "fetch_uses_pc_word_index_bits",
+      "references": [
+        "MAP-01",
+        "MAP-04",
+        "MEM-01",
+        "MEM-02",
+        "MEM-04",
+        "SPEC:3:p3-4",
+        "SPEC:6:p7-8"
+      ],
+      "load_store_result": {
+        "classification": "specified",
+        "read": 0,
+        "write": "ignore",
+        "halts": false,
+        "references": [
+          "MAP-07",
+          "MAP-02"
+        ]
+      },
+      "questions": []
+    },
+    {
+      "name": "dmem",
+      "base": 268435456,
+      "default_bytes": 256,
+      "parameter": "DMEM_BYTES",
+      "word_bits": 32,
+      "access_bytes": [
+        1,
+        2,
+        4
+      ],
+      "byte_enables": 4,
+      "reset": 0,
+      "boot_hold_clears": false,
+      "alias": "address_bits_above_configured_size_ignored_within_top_nibble_window",
+      "references": [
+        "MAP-01",
+        "MEM-03",
+        "MEM-04",
+        "SPEC:3:p3-4",
+        "SPEC:6:p7-8"
+      ]
+    }
+  ],
+  "parameters": [
+    {
+      "name": "IMEM_BYTES",
+      "parameter_class": "spec",
+      "default": 1024,
+      "references": [
+        "MAP-05"
+      ],
+      "specified_maximum": 1024,
+      "allowed_values": [
+        256,
+        512,
+        1024
+      ],
+      "questions": []
+    },
+    {
+      "name": "DMEM_BYTES",
+      "parameter_class": "spec",
+      "default": 256,
+      "references": [
+        "MAP-05"
+      ],
+      "specified_maximum": 4096,
+      "allowed_values": [
+        256,
+        512,
+        1024,
+        2048,
+        4096
+      ],
+      "questions": []
+    },
+    {
+      "name": "clock_hz",
+      "parameter_class": "spec",
+      "default": 25000000,
+      "references": [
+        "CLK-01"
+      ],
+      "allowed_values": [
+        25000000
+      ],
+      "questions": []
+    },
+    {
+      "name": "gpio_width",
+      "parameter_class": "structural",
+      "default": 8,
+      "references": [
+        "SPEC:2:p2-3"
+      ],
+      "allowed_values": null,
+      "variant_domain": "requires_separate_reviewed_variant_contract",
+      "questions": []
+    },
+    {
+      "name": "spim_chip_selects",
+      "parameter_class": "structural",
+      "default": 2,
+      "references": [
+        "SPEC:2:p2-3"
+      ],
+      "allowed_values": null,
+      "variant_domain": "requires_separate_reviewed_variant_contract",
+      "questions": []
+    },
+    {
+      "name": "spis_mailbox_words",
+      "parameter_class": "structural",
+      "default": 16,
+      "references": [
+        "SPEC:2:p2-3"
+      ],
+      "allowed_values": null,
+      "variant_domain": "requires_separate_reviewed_variant_contract",
+      "questions": []
+    },
+    {
+      "name": "i2cs_register_count",
+      "parameter_class": "structural",
+      "default": 8,
+      "references": [
+        "SPEC:2:p2-3"
+      ],
+      "allowed_values": null,
+      "variant_domain": "requires_separate_reviewed_variant_contract",
+      "questions": []
+    },
+    {
+      "name": "synchronizer_stages",
+      "parameter_class": "behavioral",
+      "default": 2,
+      "references": [
+        "TOP-03"
+      ],
+      "allowed_values": null,
+      "variant_domain": "requires_separate_reviewed_variant_contract",
+      "questions": []
+    },
+    {
+      "name": "spim_clkdiv_reset",
+      "parameter_class": "behavioral",
+      "default": 3,
+      "references": [
+        "SPEC:7:p9-10",
+        "SPEC:8:p10-12",
+        "SPEC:9:p12-14"
+      ],
+      "allowed_values": null,
+      "variant_domain": "requires_separate_reviewed_variant_contract",
+      "questions": []
+    },
+    {
+      "name": "i2cm_presc_reset",
+      "parameter_class": "behavioral",
+      "default": 62,
+      "references": [
+        "SPEC:7:p9-10",
+        "SPEC:8:p10-12",
+        "SPEC:9:p12-14"
+      ],
+      "allowed_values": null,
+      "variant_domain": "requires_separate_reviewed_variant_contract",
+      "questions": []
+    },
+    {
+      "name": "i2cs_address_reset",
+      "parameter_class": "behavioral",
+      "default": 66,
+      "references": [
+        "SPEC:7:p9-10",
+        "SPEC:8:p10-12",
+        "SPEC:9:p12-14"
+      ],
+      "allowed_values": null,
+      "variant_domain": "requires_separate_reviewed_variant_contract",
+      "questions": []
+    },
+    {
+      "name": "spis_host_write_wins",
+      "parameter_class": "behavioral",
+      "default": true,
+      "references": [
+        "SPIS-03"
+      ],
+      "allowed_values": null,
+      "variant_domain": "requires_separate_reviewed_variant_contract",
+      "questions": []
+    },
+    {
+      "name": "i2cs_external_write_wins",
+      "parameter_class": "behavioral",
+      "default": true,
+      "references": [
+        "I2CS-04"
+      ],
+      "allowed_values": null,
+      "variant_domain": "requires_separate_reviewed_variant_contract",
+      "questions": []
+    },
+    {
+      "name": "counter_high_half_latch",
+      "parameter_class": "behavioral",
+      "default": true,
+      "references": [
+        "CNT-03"
+      ],
+      "allowed_values": null,
+      "variant_domain": "requires_separate_reviewed_variant_contract",
+      "questions": []
+    },
+    {
+      "name": "i2cm_clock_stretch",
+      "parameter_class": "behavioral",
+      "default": true,
+      "references": [
+        "I2CM-02"
+      ],
+      "allowed_values": null,
+      "variant_domain": "requires_separate_reviewed_variant_contract",
+      "questions": []
+    },
+    {
+      "name": "i2cs_clock_stretch",
+      "parameter_class": "behavioral",
+      "default": false,
+      "references": [
+        "I2CS-03"
+      ],
+      "allowed_values": null,
+      "variant_domain": "requires_separate_reviewed_variant_contract",
+      "questions": []
+    }
+  ],
+  "banks": [
+    {
+      "name": "gpio",
+      "base": 536870912,
+      "slot": 0,
+      "window_bytes": 256,
+      "access_bytes": [
+        4
+      ],
+      "register_width_bits": 32,
+      "reserved_bits": "read_zero_ignore_write",
+      "undefined_offsets": "read_zero_ignore_write_no_halt",
+      "references": [
+        "SPEC:7:p9",
+        "SPEC:3:p3",
+        "MAP-06"
+      ],
+      "questions": [],
+      "registers": [
+        {
+          "name": "OUT",
+          "offset": 0,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 8,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_gpio_out",
+          "references": [
+            "SPEC:7:p9",
+            "GPIO-01",
+            "TOP-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_gpio_out",
+          "conditional_read": null,
+          "array_binding": null
+        },
+        {
+          "name": "OE",
+          "offset": 4,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 8,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_gpio_oe",
+          "references": [
+            "SPEC:7:p9",
+            "GPIO-01",
+            "TOP-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_gpio_oe",
+          "conditional_read": null,
+          "array_binding": null
+        },
+        {
+          "name": "IN",
+          "offset": 8,
+          "width_bits": 32,
+          "access": "ro",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 8,
+              "access": "ro",
+              "value_source": "computed"
+            }
+          ],
+          "read_effect": "synchronized_gpio_input",
+          "write_effect": "ignore_without_read_effect",
+          "references": [
+            "SPEC:7:p9",
+            "GPIO-01",
+            "TOP-03",
+            "SPEC:3:p3",
+            "GPIO-02",
+            "RST-01"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "ignore_without_read_effect",
+          "conditional_read": null,
+          "array_binding": null
+        },
+        {
+          "name": "OUT_SET",
+          "offset": 12,
+          "width_bits": 32,
+          "access": "wo",
+          "classification": "specified",
+          "reset": {
+            "kind": "not_storage",
+            "value": null
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 8,
+              "access": "wo",
+              "value_source": "zero"
+            }
+          ],
+          "read_effect": "zero",
+          "write_effect": "set_gpio_out_bits",
+          "references": [
+            "SPEC:7:p9",
+            "GPIO-01",
+            "TOP-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "set_gpio_out_bits",
+          "conditional_read": null,
+          "array_binding": null
+        },
+        {
+          "name": "OUT_CLR",
+          "offset": 16,
+          "width_bits": 32,
+          "access": "wo",
+          "classification": "specified",
+          "reset": {
+            "kind": "not_storage",
+            "value": null
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 8,
+              "access": "wo",
+              "value_source": "zero"
+            }
+          ],
+          "read_effect": "zero",
+          "write_effect": "clear_gpio_out_bits",
+          "references": [
+            "SPEC:7:p9",
+            "GPIO-01",
+            "TOP-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "clear_gpio_out_bits",
+          "conditional_read": null,
+          "array_binding": null
+        },
+        {
+          "name": "OUT_TGL",
+          "offset": 20,
+          "width_bits": 32,
+          "access": "wo",
+          "classification": "specified",
+          "reset": {
+            "kind": "not_storage",
+            "value": null
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 8,
+              "access": "wo",
+              "value_source": "zero"
+            }
+          ],
+          "read_effect": "zero",
+          "write_effect": "toggle_gpio_out_bits",
+          "references": [
+            "SPEC:7:p9",
+            "GPIO-01",
+            "TOP-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "toggle_gpio_out_bits",
+          "conditional_read": null,
+          "array_binding": null
+        }
+      ],
+      "composition_parameters": {
+        "instance_count": {
+          "parameter_class": "structural",
+          "default": 1
+        },
+        "slot": {
+          "parameter_class": "structural",
+          "default": 0
+        }
+      }
+    },
+    {
+      "name": "counters",
+      "base": 536871168,
+      "slot": 1,
+      "window_bytes": 256,
+      "access_bytes": [
+        4
+      ],
+      "register_width_bits": 32,
+      "reserved_bits": "read_zero_ignore_write",
+      "undefined_offsets": "read_zero_ignore_write_no_halt",
+      "references": [
+        "SPEC:7:p9-10",
+        "SPEC:3:p3",
+        "MAP-06"
+      ],
+      "questions": [],
+      "registers": [
+        {
+          "name": "CYCLE_LO",
+          "offset": 0,
+          "width_bits": 32,
+          "access": "ro",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 32,
+              "access": "ro",
+              "value_source": "computed"
+            }
+          ],
+          "read_effect": "return_pre_increment_low_and_latch_matching_pre_increment_high_at_closing_edge",
+          "write_effect": "ignore_without_read_effect",
+          "references": [
+            "SPEC:7:p9-10",
+            "CNT-01",
+            "CNT-02",
+            "CNT-03",
+            "KSB-03",
+            "RST-02",
+            "SPEC:3:p3",
+            "CNT-04",
+            "CNT-05",
+            "CNT-06"
+          ],
+          "questions": [],
+          "read_effect_id": "latch_high",
+          "write_effect_id": "ignore_without_read_effect",
+          "conditional_read": null,
+          "array_binding": null
+        },
+        {
+          "name": "CYCLE_HI",
+          "offset": 4,
+          "width_bits": 32,
+          "access": "ro",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 32,
+              "access": "ro",
+              "value_source": "computed"
+            }
+          ],
+          "read_effect": "last_latched_high_half",
+          "write_effect": "ignore_without_read_effect",
+          "references": [
+            "SPEC:7:p9-10",
+            "CNT-01",
+            "CNT-02",
+            "CNT-03",
+            "KSB-03",
+            "RST-02",
+            "SPEC:3:p3",
+            "CNT-04",
+            "CNT-05",
+            "CNT-06"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "ignore_without_read_effect",
+          "conditional_read": {
+            "question": "Q-CNT05",
+            "condition": "boot_hold_only_reload_without_new_low_snapshot"
+          },
+          "array_binding": null
+        },
+        {
+          "name": "INSTRET_LO",
+          "offset": 8,
+          "width_bits": 32,
+          "access": "ro",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 32,
+              "access": "ro",
+              "value_source": "computed"
+            }
+          ],
+          "read_effect": "return_pre_increment_low_and_latch_matching_pre_increment_high_at_closing_edge",
+          "write_effect": "ignore_without_read_effect",
+          "references": [
+            "SPEC:7:p9-10",
+            "CNT-01",
+            "CNT-02",
+            "CNT-03",
+            "KSB-03",
+            "RST-02",
+            "SPEC:3:p3",
+            "CNT-04",
+            "CNT-05",
+            "CNT-06"
+          ],
+          "questions": [],
+          "read_effect_id": "latch_high",
+          "write_effect_id": "ignore_without_read_effect",
+          "conditional_read": null,
+          "array_binding": null
+        },
+        {
+          "name": "INSTRET_HI",
+          "offset": 12,
+          "width_bits": 32,
+          "access": "ro",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 32,
+              "access": "ro",
+              "value_source": "computed"
+            }
+          ],
+          "read_effect": "last_latched_high_half",
+          "write_effect": "ignore_without_read_effect",
+          "references": [
+            "SPEC:7:p9-10",
+            "CNT-01",
+            "CNT-02",
+            "CNT-03",
+            "KSB-03",
+            "RST-02",
+            "SPEC:3:p3",
+            "CNT-04",
+            "CNT-05",
+            "CNT-06"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "ignore_without_read_effect",
+          "conditional_read": {
+            "question": "Q-CNT05",
+            "condition": "boot_hold_only_reload_without_new_low_snapshot"
+          },
+          "array_binding": null
+        }
+      ],
+      "composition_parameters": {
+        "instance_count": {
+          "parameter_class": "structural",
+          "default": 1
+        },
+        "slot": {
+          "parameter_class": "structural",
+          "default": 1
+        }
+      }
+    },
+    {
+      "name": "spim",
+      "base": 536871424,
+      "slot": 2,
+      "window_bytes": 256,
+      "access_bytes": [
+        4
+      ],
+      "register_width_bits": 32,
+      "reserved_bits": "read_zero_ignore_write",
+      "undefined_offsets": "read_zero_ignore_write_no_halt",
+      "references": [
+        "SPEC:8:p10-11",
+        "SPEC:3:p3",
+        "MAP-06"
+      ],
+      "questions": [],
+      "registers": [
+        {
+          "name": "CTRL",
+          "offset": 0,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "EN",
+              "lsb": 0,
+              "width": 1,
+              "access": "rw",
+              "value_source": "stored"
+            },
+            {
+              "name": "CPHA",
+              "lsb": 1,
+              "width": 1,
+              "access": "rw",
+              "value_source": "stored"
+            },
+            {
+              "name": "CPOL",
+              "lsb": 2,
+              "width": 1,
+              "access": "rw",
+              "value_source": "stored"
+            },
+            {
+              "name": "LSB_FIRST",
+              "lsb": 3,
+              "width": 1,
+              "access": "rw",
+              "value_source": "stored"
+            },
+            {
+              "name": "CS_ASSERT",
+              "lsb": 4,
+              "width": 1,
+              "access": "rw",
+              "value_source": "stored"
+            },
+            {
+              "name": "CS_SEL",
+              "lsb": 5,
+              "width": 1,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_if_not_busy",
+          "references": [
+            "SPEC:8:p10-11",
+            "SPIM-03",
+            "SPIM-04",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_if_not_busy",
+          "conditional_read": null,
+          "array_binding": null
+        },
+        {
+          "name": "CLKDIV",
+          "offset": 4,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 3
+          },
+          "fields": [
+            {
+              "name": "DIVISOR",
+              "lsb": 0,
+              "width": 8,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_if_not_busy",
+          "references": [
+            "SPEC:8:p10-11",
+            "SPIM-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_if_not_busy",
+          "conditional_read": null,
+          "array_binding": null
+        },
+        {
+          "name": "TXDATA",
+          "offset": 8,
+          "width_bits": 32,
+          "access": "wo",
+          "classification": "specified",
+          "reset": {
+            "kind": "not_storage",
+            "value": null
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 8,
+              "access": "wo",
+              "value_source": "zero"
+            }
+          ],
+          "read_effect": "zero",
+          "write_effect": "start_byte_transfer_if_enabled_and_not_busy",
+          "references": [
+            "SPEC:8:p10-11",
+            "SPIM-02",
+            "SPEC:3:p3",
+            "SPIM-05",
+            "SPIM-06"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "start_byte_transfer_if_enabled_and_not_busy",
+          "conditional_read": null,
+          "array_binding": null
+        },
+        {
+          "name": "RXDATA",
+          "offset": 12,
+          "width_bits": 32,
+          "access": "ro",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 8,
+              "access": "ro",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "return_old_byte_and_clear_rx_valid_at_closing_edge_completion_wins",
+          "write_effect": "ignore_without_read_effect",
+          "references": [
+            "SPEC:8:p10-11",
+            "KSB-03",
+            "SPEC:3:p3",
+            "SPIM-06",
+            "SPIM-07"
+          ],
+          "questions": [],
+          "read_effect_id": "clear_rx_valid",
+          "write_effect_id": "ignore_without_read_effect",
+          "conditional_read": null,
+          "array_binding": null
+        },
+        {
+          "name": "STATUS",
+          "offset": 16,
+          "width_bits": 32,
+          "access": "ro",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "BUSY",
+              "lsb": 0,
+              "width": 1,
+              "access": "ro",
+              "value_source": "computed"
+            },
+            {
+              "name": "RX_VALID",
+              "lsb": 1,
+              "width": 1,
+              "access": "ro",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "ignore_without_read_effect",
+          "references": [
+            "SPEC:8:p10-11",
+            "SPIM-02",
+            "SPEC:3:p3",
+            "SPIM-06",
+            "SPIM-07"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "ignore_without_read_effect",
+          "conditional_read": null,
+          "array_binding": null
+        }
+      ],
+      "composition_parameters": {
+        "instance_count": {
+          "parameter_class": "structural",
+          "default": 1
+        },
+        "slot": {
+          "parameter_class": "structural",
+          "default": 2
+        }
+      }
+    },
+    {
+      "name": "spis",
+      "base": 536871680,
+      "slot": 3,
+      "window_bytes": 256,
+      "access_bytes": [
+        4
+      ],
+      "register_width_bits": 32,
+      "reserved_bits": "read_zero_ignore_write",
+      "undefined_offsets": "read_zero_ignore_write_no_halt",
+      "references": [
+        "SPEC:8:p11-12",
+        "SPEC:3:p3",
+        "MAP-06"
+      ],
+      "questions": [],
+      "registers": [
+        {
+          "name": "MBOX0",
+          "offset": 0,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 32,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_host_wins_same_cycle",
+          "references": [
+            "SPEC:8:p11-12",
+            "SPIS-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_host_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "spis_mailbox_words",
+            "index": 0
+          }
+        },
+        {
+          "name": "MBOX1",
+          "offset": 4,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 32,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_host_wins_same_cycle",
+          "references": [
+            "SPEC:8:p11-12",
+            "SPIS-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_host_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "spis_mailbox_words",
+            "index": 1
+          }
+        },
+        {
+          "name": "MBOX2",
+          "offset": 8,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 32,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_host_wins_same_cycle",
+          "references": [
+            "SPEC:8:p11-12",
+            "SPIS-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_host_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "spis_mailbox_words",
+            "index": 2
+          }
+        },
+        {
+          "name": "MBOX3",
+          "offset": 12,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 32,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_host_wins_same_cycle",
+          "references": [
+            "SPEC:8:p11-12",
+            "SPIS-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_host_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "spis_mailbox_words",
+            "index": 3
+          }
+        },
+        {
+          "name": "MBOX4",
+          "offset": 16,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 32,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_host_wins_same_cycle",
+          "references": [
+            "SPEC:8:p11-12",
+            "SPIS-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_host_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "spis_mailbox_words",
+            "index": 4
+          }
+        },
+        {
+          "name": "MBOX5",
+          "offset": 20,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 32,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_host_wins_same_cycle",
+          "references": [
+            "SPEC:8:p11-12",
+            "SPIS-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_host_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "spis_mailbox_words",
+            "index": 5
+          }
+        },
+        {
+          "name": "MBOX6",
+          "offset": 24,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 32,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_host_wins_same_cycle",
+          "references": [
+            "SPEC:8:p11-12",
+            "SPIS-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_host_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "spis_mailbox_words",
+            "index": 6
+          }
+        },
+        {
+          "name": "MBOX7",
+          "offset": 28,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 32,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_host_wins_same_cycle",
+          "references": [
+            "SPEC:8:p11-12",
+            "SPIS-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_host_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "spis_mailbox_words",
+            "index": 7
+          }
+        },
+        {
+          "name": "MBOX8",
+          "offset": 32,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 32,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_host_wins_same_cycle",
+          "references": [
+            "SPEC:8:p11-12",
+            "SPIS-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_host_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "spis_mailbox_words",
+            "index": 8
+          }
+        },
+        {
+          "name": "MBOX9",
+          "offset": 36,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 32,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_host_wins_same_cycle",
+          "references": [
+            "SPEC:8:p11-12",
+            "SPIS-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_host_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "spis_mailbox_words",
+            "index": 9
+          }
+        },
+        {
+          "name": "MBOX10",
+          "offset": 40,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 32,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_host_wins_same_cycle",
+          "references": [
+            "SPEC:8:p11-12",
+            "SPIS-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_host_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "spis_mailbox_words",
+            "index": 10
+          }
+        },
+        {
+          "name": "MBOX11",
+          "offset": 44,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 32,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_host_wins_same_cycle",
+          "references": [
+            "SPEC:8:p11-12",
+            "SPIS-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_host_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "spis_mailbox_words",
+            "index": 11
+          }
+        },
+        {
+          "name": "MBOX12",
+          "offset": 48,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 32,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_host_wins_same_cycle",
+          "references": [
+            "SPEC:8:p11-12",
+            "SPIS-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_host_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "spis_mailbox_words",
+            "index": 12
+          }
+        },
+        {
+          "name": "MBOX13",
+          "offset": 52,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 32,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_host_wins_same_cycle",
+          "references": [
+            "SPEC:8:p11-12",
+            "SPIS-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_host_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "spis_mailbox_words",
+            "index": 13
+          }
+        },
+        {
+          "name": "MBOX14",
+          "offset": 56,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 32,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_host_wins_same_cycle",
+          "references": [
+            "SPEC:8:p11-12",
+            "SPIS-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_host_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "spis_mailbox_words",
+            "index": 14
+          }
+        },
+        {
+          "name": "MBOX15",
+          "offset": 60,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 32,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_host_wins_same_cycle",
+          "references": [
+            "SPEC:8:p11-12",
+            "SPIS-03",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_host_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "spis_mailbox_words",
+            "index": 15
+          }
+        },
+        {
+          "name": "CFG",
+          "offset": 64,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "CPHA",
+              "lsb": 0,
+              "width": 1,
+              "access": "rw",
+              "value_source": "stored"
+            },
+            {
+              "name": "CPOL",
+              "lsb": 1,
+              "width": 1,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_cfg_applied_on_next_chip_select_falling_edge_force_mode_zero_under_boot_hold",
+          "references": [
+            "SPEC:8:p11-12",
+            "SPIS-01",
+            "SPEC:3:p3",
+            "SPIS-05",
+            "SPIS-06"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_cfg_applied_on_next_chip_select_falling_edge_force_mode_zero_under_boot_hold",
+          "conditional_read": null,
+          "array_binding": null
+        },
+        {
+          "name": "STATUS",
+          "offset": 68,
+          "width_bits": 32,
+          "access": "mixed",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "HOST_WROTE",
+              "lsb": 0,
+              "width": 1,
+              "access": "w1c",
+              "value_source": "stored"
+            },
+            {
+              "name": "SELECTED",
+              "lsb": 1,
+              "width": 1,
+              "access": "ro",
+              "value_source": "computed"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "clear_host_wrote_where_one_external_write_wins_same_edge",
+          "references": [
+            "SPEC:8:p11-12",
+            "SPEC:3:p3",
+            "SPIS-07"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "clear_host_wrote_where_one_external_write_wins_same_edge",
+          "conditional_read": null,
+          "array_binding": null
+        }
+      ],
+      "composition_parameters": {
+        "instance_count": {
+          "parameter_class": "structural",
+          "default": 1
+        },
+        "slot": {
+          "parameter_class": "structural",
+          "default": 3
+        }
+      }
+    },
+    {
+      "name": "i2cm",
+      "base": 536871936,
+      "slot": 4,
+      "window_bytes": 256,
+      "access_bytes": [
+        4
+      ],
+      "register_width_bits": 32,
+      "reserved_bits": "read_zero_ignore_write",
+      "undefined_offsets": "read_zero_ignore_write_no_halt",
+      "references": [
+        "SPEC:9:p12-13",
+        "SPEC:3:p3",
+        "MAP-06"
+      ],
+      "questions": [],
+      "registers": [
+        {
+          "name": "CTRL",
+          "offset": 0,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "EN",
+              "lsb": 0,
+              "width": 1,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_if_not_busy",
+          "references": [
+            "SPEC:9:p12-13",
+            "SPEC:3:p3",
+            "I2CM-06"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_if_not_busy",
+          "conditional_read": null,
+          "array_binding": null
+        },
+        {
+          "name": "PRESC",
+          "offset": 4,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 62
+          },
+          "fields": [
+            {
+              "name": "PRESCALER",
+              "lsb": 0,
+              "width": 12,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_if_not_busy",
+          "references": [
+            "SPEC:9:p12-13",
+            "SPEC:3:p3",
+            "I2CM-06"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_if_not_busy",
+          "conditional_read": null,
+          "array_binding": null
+        },
+        {
+          "name": "CMD",
+          "offset": 8,
+          "width_bits": 32,
+          "access": "wo",
+          "classification": "specified",
+          "reset": {
+            "kind": "not_storage",
+            "value": null
+          },
+          "fields": [
+            {
+              "name": "START",
+              "lsb": 0,
+              "width": 1,
+              "access": "wo",
+              "value_source": "zero"
+            },
+            {
+              "name": "STOP",
+              "lsb": 1,
+              "width": 1,
+              "access": "wo",
+              "value_source": "zero"
+            },
+            {
+              "name": "WRITE",
+              "lsb": 2,
+              "width": 1,
+              "access": "wo",
+              "value_source": "zero"
+            },
+            {
+              "name": "READ",
+              "lsb": 3,
+              "width": 1,
+              "access": "wo",
+              "value_source": "zero"
+            },
+            {
+              "name": "NACK",
+              "lsb": 4,
+              "width": 1,
+              "access": "wo",
+              "value_source": "zero"
+            }
+          ],
+          "read_effect": "zero",
+          "write_effect": "execute_legal_command_if_enabled_and_not_busy_otherwise_ignore",
+          "references": [
+            "SPEC:9:p12-13",
+            "I2CM-04",
+            "SPEC:3:p3",
+            "I2CM-05",
+            "I2CM-07"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "execute_legal_command_if_enabled_and_not_busy_otherwise_ignore",
+          "conditional_read": null,
+          "array_binding": null
+        },
+        {
+          "name": "TXDATA",
+          "offset": 12,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 8,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_even_while_busy_sample_at_write_command_start",
+          "references": [
+            "SPEC:9:p12-13",
+            "SPEC:3:p3",
+            "I2CM-06"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_even_while_busy_sample_at_write_command_start",
+          "conditional_read": null,
+          "array_binding": null
+        },
+        {
+          "name": "RXDATA",
+          "offset": 16,
+          "width_bits": 32,
+          "access": "ro",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 8,
+              "access": "ro",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "ignore_without_read_effect",
+          "references": [
+            "SPEC:9:p12-13",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "ignore_without_read_effect",
+          "conditional_read": null,
+          "array_binding": null
+        },
+        {
+          "name": "STATUS",
+          "offset": 20,
+          "width_bits": 32,
+          "access": "ro",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "BUSY",
+              "lsb": 0,
+              "width": 1,
+              "access": "ro",
+              "value_source": "computed"
+            },
+            {
+              "name": "ACK_ERR",
+              "lsb": 1,
+              "width": 1,
+              "access": "ro",
+              "value_source": "stored"
+            },
+            {
+              "name": "BUS_ACTIVE",
+              "lsb": 2,
+              "width": 1,
+              "access": "ro",
+              "value_source": "computed"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "ignore_without_read_effect",
+          "references": [
+            "SPEC:9:p12-13",
+            "I2CM-03",
+            "I2CM-04",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "ignore_without_read_effect",
+          "conditional_read": null,
+          "array_binding": null
+        }
+      ],
+      "composition_parameters": {
+        "instance_count": {
+          "parameter_class": "structural",
+          "default": 1
+        },
+        "slot": {
+          "parameter_class": "structural",
+          "default": 4
+        }
+      }
+    },
+    {
+      "name": "i2cs",
+      "base": 536872192,
+      "slot": 5,
+      "window_bytes": 256,
+      "access_bytes": [
+        4
+      ],
+      "register_width_bits": 32,
+      "reserved_bits": "read_zero_ignore_write",
+      "undefined_offsets": "read_zero_ignore_write_no_halt",
+      "references": [
+        "SPEC:9:p13-14",
+        "SPEC:3:p3",
+        "MAP-06"
+      ],
+      "questions": [],
+      "registers": [
+        {
+          "name": "REG0",
+          "offset": 0,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 8,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_external_master_wins_same_cycle",
+          "references": [
+            "SPEC:9:p13-14",
+            "I2CS-04",
+            "SPEC:3:p3",
+            "I2CS-05",
+            "I2CS-07"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_external_master_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "i2cs_register_count",
+            "index": 0
+          }
+        },
+        {
+          "name": "REG1",
+          "offset": 4,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 8,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_external_master_wins_same_cycle",
+          "references": [
+            "SPEC:9:p13-14",
+            "I2CS-04",
+            "SPEC:3:p3",
+            "I2CS-05",
+            "I2CS-07"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_external_master_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "i2cs_register_count",
+            "index": 1
+          }
+        },
+        {
+          "name": "REG2",
+          "offset": 8,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 8,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_external_master_wins_same_cycle",
+          "references": [
+            "SPEC:9:p13-14",
+            "I2CS-04",
+            "SPEC:3:p3",
+            "I2CS-05",
+            "I2CS-07"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_external_master_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "i2cs_register_count",
+            "index": 2
+          }
+        },
+        {
+          "name": "REG3",
+          "offset": 12,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 8,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_external_master_wins_same_cycle",
+          "references": [
+            "SPEC:9:p13-14",
+            "I2CS-04",
+            "SPEC:3:p3",
+            "I2CS-05",
+            "I2CS-07"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_external_master_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "i2cs_register_count",
+            "index": 3
+          }
+        },
+        {
+          "name": "REG4",
+          "offset": 16,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 8,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_external_master_wins_same_cycle",
+          "references": [
+            "SPEC:9:p13-14",
+            "I2CS-04",
+            "SPEC:3:p3",
+            "I2CS-05",
+            "I2CS-07"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_external_master_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "i2cs_register_count",
+            "index": 4
+          }
+        },
+        {
+          "name": "REG5",
+          "offset": 20,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 8,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_external_master_wins_same_cycle",
+          "references": [
+            "SPEC:9:p13-14",
+            "I2CS-04",
+            "SPEC:3:p3",
+            "I2CS-05",
+            "I2CS-07"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_external_master_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "i2cs_register_count",
+            "index": 5
+          }
+        },
+        {
+          "name": "REG6",
+          "offset": 24,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 8,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_external_master_wins_same_cycle",
+          "references": [
+            "SPEC:9:p13-14",
+            "I2CS-04",
+            "SPEC:3:p3",
+            "I2CS-05",
+            "I2CS-07"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_external_master_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "i2cs_register_count",
+            "index": 6
+          }
+        },
+        {
+          "name": "REG7",
+          "offset": 28,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "DATA",
+              "lsb": 0,
+              "width": 8,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_external_master_wins_same_cycle",
+          "references": [
+            "SPEC:9:p13-14",
+            "I2CS-04",
+            "SPEC:3:p3",
+            "I2CS-05",
+            "I2CS-07"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_external_master_wins_same_cycle",
+          "conditional_read": null,
+          "array_binding": {
+            "parameter": "i2cs_register_count",
+            "index": 7
+          }
+        },
+        {
+          "name": "ADDR",
+          "offset": 32,
+          "width_bits": 32,
+          "access": "rw",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 66
+          },
+          "fields": [
+            {
+              "name": "ADDRESS",
+              "lsb": 0,
+              "width": 7,
+              "access": "rw",
+              "value_source": "stored"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "assign_address_effective_at_next_start",
+          "references": [
+            "SPEC:9:p13-14",
+            "SPEC:3:p3",
+            "I2CS-06"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "assign_address_effective_at_next_start",
+          "conditional_read": null,
+          "array_binding": null
+        },
+        {
+          "name": "STATUS",
+          "offset": 36,
+          "width_bits": 32,
+          "access": "mixed",
+          "classification": "specified",
+          "reset": {
+            "kind": "specified",
+            "value": 0
+          },
+          "fields": [
+            {
+              "name": "MASTER_WROTE",
+              "lsb": 0,
+              "width": 1,
+              "access": "w1c",
+              "value_source": "stored"
+            },
+            {
+              "name": "ADDRESSED",
+              "lsb": 1,
+              "width": 1,
+              "access": "ro",
+              "value_source": "computed"
+            }
+          ],
+          "read_effect": "value",
+          "write_effect": "clear_master_wrote_where_one_external_write_wins_same_edge",
+          "references": [
+            "SPEC:9:p13-14",
+            "SPEC:3:p3",
+            "I2CS-08"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "clear_master_wrote_where_one_external_write_wins_same_edge",
+          "conditional_read": null,
+          "array_binding": null
+        }
+      ],
+      "composition_parameters": {
+        "instance_count": {
+          "parameter_class": "structural",
+          "default": 1
+        },
+        "slot": {
+          "parameter_class": "structural",
+          "default": 5
+        }
+      }
+    },
+    {
+      "name": "simctl",
+      "base": 536874752,
+      "slot": 15,
+      "window_bytes": 256,
+      "access_bytes": [
+        4
+      ],
+      "register_width_bits": 32,
+      "reserved_bits": "read_zero_ignore_write",
+      "undefined_offsets": "read_zero_ignore_write_no_halt",
+      "references": [
+        "SPEC:7:p10",
+        "SPEC:3:p3",
+        "MAP-06"
+      ],
+      "questions": [],
+      "registers": [
+        {
+          "name": "PUTC",
+          "offset": 0,
+          "width_bits": 32,
+          "access": "wo",
+          "classification": "specified",
+          "reset": {
+            "kind": "not_storage",
+            "value": null
+          },
+          "fields": [
+            {
+              "name": "CHARACTER",
+              "lsb": 0,
+              "width": 8,
+              "access": "wo",
+              "value_source": "zero"
+            }
+          ],
+          "read_effect": "zero",
+          "write_effect": "emit_low_byte_in_simulation_ignore_in_silicon",
+          "references": [
+            "SPEC:7:p10",
+            "SIM-01",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "emit_low_byte_in_simulation_ignore_in_silicon",
+          "conditional_read": null,
+          "array_binding": null
+        },
+        {
+          "name": "EXIT",
+          "offset": 4,
+          "width_bits": 32,
+          "access": "wo",
+          "classification": "specified",
+          "reset": {
+            "kind": "not_storage",
+            "value": null
+          },
+          "fields": [
+            {
+              "name": "CODE",
+              "lsb": 0,
+              "width": 32,
+              "access": "wo",
+              "value_source": "zero"
+            }
+          ],
+          "read_effect": "zero",
+          "write_effect": "end_simulation_zero_pass_other_fail_ignore_in_silicon",
+          "references": [
+            "SPEC:7:p10",
+            "SIM-01",
+            "SPEC:3:p3"
+          ],
+          "questions": [],
+          "read_effect_id": "none",
+          "write_effect_id": "end_simulation_zero_pass_other_fail_ignore_in_silicon",
+          "conditional_read": null,
+          "array_binding": null
+        }
+      ],
+      "composition_parameters": {
+        "instance_count": {
+          "parameter_class": "structural",
+          "default": 1
+        },
+        "slot": {
+          "parameter_class": "structural",
+          "default": 15
+        }
+      }
+    }
+  ],
+  "spi_boot": {
+    "byte_bit_order": "msb_first",
+    "word_byte_order": "least_significant_first",
+    "command_bytes": {
+      "WRITE_IMEM": 2,
+      "READ_IMEM": 3,
+      "WRITE_MBOX": 16,
+      "READ_MBOX": 17,
+      "READ_ID": 159
+    },
+    "read_dummy_bytes": 1,
+    "read_id_bytes": [
+      75,
+      83,
+      79,
+      67
+    ],
+    "commands": [
+      {
+        "name": "WRITE_IMEM",
+        "opcode": 2,
+        "index_bytes": 1,
+        "data_start_byte": null
+      },
+      {
+        "name": "READ_IMEM",
+        "opcode": 3,
+        "index_bytes": 1,
+        "data_start_byte": 3
+      },
+      {
+        "name": "WRITE_MBOX",
+        "opcode": 16,
+        "index_bytes": 1,
+        "data_start_byte": null
+      },
+      {
+        "name": "READ_MBOX",
+        "opcode": 17,
+        "index_bytes": 1,
+        "data_start_byte": 3
+      },
+      {
+        "name": "READ_ID",
+        "opcode": 159,
+        "index_bytes": 0,
+        "data_start_byte": 2
+      }
+    ],
+    "word_index_bits": 8,
+    "mailbox_wrap": 16,
+    "partial_word_write": false,
+    "imem_access_without_boot_hold": "writes_ignored_reads_zero",
+    "unknown_command": "ignore_until_chip_select_rises_miso_zero",
+    "references": [
+      "SPEC:6:p7-9",
+      "BOOT-01",
+      "BOOT-02",
+      "BOOT-03",
+      "BOOT-04",
+      "BOOT-05",
+      "RST-02"
+    ]
+  },
+  "open_questions": [
+    {
+      "id": "Q-CNT05",
+      "scope": "counter_high_after_boot_hold_only_reload_before_new_low",
+      "classification": "needs_clarification",
+      "references": [
+        "CNT-04",
+        "CNT-05",
+        "RST-02"
+      ],
+      "action": "blocked_only_when_core_history_matches_condition"
+    }
+  ],
+  "spec_default_label": "Kalam v1.2",
+  "archive_sha256": "9f3124dd0589ded44cc0a01b13fbe8b8a235060b3f1dee470e4b787c6954aa71",
+  "internal_state": [
+    {
+      "name": "gpio.input_sync_stage1",
+      "width_bits": 8,
+      "reset": {
+        "kind": "specified",
+        "value": 0
+      },
+      "references": [
+        "GPIO-02",
+        "RST-01"
+      ]
+    },
+    {
+      "name": "gpio.input_sync_stage2",
+      "width_bits": 8,
+      "reset": {
+        "kind": "specified",
+        "value": 0
+      },
+      "references": [
+        "GPIO-02",
+        "RST-01"
+      ]
+    },
+    {
+      "name": "counters.cycle",
+      "width_bits": 64,
+      "reset": {
+        "kind": "specified",
+        "value": 0
+      },
+      "references": [
+        "CNT-04"
+      ]
+    },
+    {
+      "name": "counters.instret",
+      "width_bits": 64,
+      "reset": {
+        "kind": "specified",
+        "value": 0
+      },
+      "references": [
+        "CNT-04"
+      ]
+    },
+    {
+      "name": "counters.cycle_hi_latch",
+      "width_bits": 32,
+      "reset": {
+        "kind": "specified",
+        "value": 0
+      },
+      "references": [
+        "CNT-04",
+        "CNT-06"
+      ]
+    },
+    {
+      "name": "counters.instret_hi_latch",
+      "width_bits": 32,
+      "reset": {
+        "kind": "specified",
+        "value": 0
+      },
+      "references": [
+        "CNT-04",
+        "CNT-06"
+      ]
+    }
+  ],
+  "behavior": {
+    "counters": {
+      "reset_value": 0,
+      "high_latch_reset": 0,
+      "high_before_low": 0,
+      "boot_hold": "clear_and_stop_cycle_and_instret",
+      "first_run_clock": "cycle_and_successful_retirement_start",
+      "lo_read": "pre_increment_snapshot",
+      "high_latch": "matching_pre_increment_snapshot_at_closing_edge",
+      "halted": "cycle_increments_instret_stops",
+      "references": [
+        "CNT-01",
+        "CNT-02",
+        "CNT-04",
+        "CNT-05",
+        "CNT-06",
+        "CORE-13"
+      ],
+      "high_before_low_scope": "after_rst_n_reset"
+    },
+    "gpio": {
+      "input_sync_stages": 2,
+      "input_sync_reset": 0,
+      "input_zero_cycles_after_reset": 2,
+      "references": [
+        "GPIO-01",
+        "GPIO-02",
+        "RST-01"
+      ]
+    },
+    "reset": {
+      "chip_reset_sync_stages": 2,
+      "blocks_receive": "already_synchronized_active_low_synchronous_reset",
+      "boot_hold_sync_stages": 2,
+      "boot_hold_clears_memories": false,
+      "boot_hold_clears_peripherals": false,
+      "execute_after_synchronized_boot_hold_fall_cycles": 1,
+      "references": [
+        "RST-01",
+        "RST-02",
+        "MEM-04",
+        "RST-04"
+      ],
+      "boot_hold_sync_reset": [
+        1,
+        1
+      ],
+      "boot_hold_sync_reset_control": "synchronized_rst_n"
+    },
+    "core": {
+      "legal_instruction_encodings": "exact_37_rv32i_encodings_fence_ecall_ebreak",
+      "fence": {
+        "opcode": 15,
+        "funct3": 0,
+        "other_fields": "any_noop"
+      },
+      "fence_i": "illegal_halt",
+      "other_misc_mem_funct3": "illegal_halt",
+      "reserved_funct3_funct7": "illegal_halt",
+      "other_system_words": "illegal_halt",
+      "halting_clock": {
+        "cycle_increment": 1,
+        "instret_increment": 0
+      },
+      "exit_clock": {
+        "cycle_increment": 1,
+        "instret_increment": 1,
+        "end": "after_closing_edge"
+      },
+      "references": [
+        "CORE-08",
+        "CORE-09",
+        "CORE-11",
+        "CORE-12",
+        "CORE-13"
+      ]
+    },
+    "spim": {
+      "clkdiv_bits": 8,
+      "all_clkdiv_values_legal": true,
+      "minimum_divider_for_kalam_slave": 3,
+      "tx_when_disabled": "ignore_no_busy",
+      "rx_valid_clear": "rxdata_read_only_not_transfer_start",
+      "completed_transfer": "overwrite_rxdata_no_overrun_flag",
+      "duration_clocks": "16*(CLKDIV+1)",
+      "completion": "idle_cpol_busy_clear_rxdata_load_rx_valid_set_on_same_edge",
+      "completion_with_rxdata_read": "read_old_byte_store_new_byte_rx_valid_ends_set",
+      "references": [
+        "SPEC:8:p10",
+        "SPIM-03",
+        "SPIM-05",
+        "SPIM-06",
+        "SPIM-07"
+      ]
+    },
+    "spis": {
+      "cfg_cpha_bit": 0,
+      "cfg_cpol_bit": 1,
+      "cfg_effective": "next_chip_select_falling_edge",
+      "boot_hold_mode": 0,
+      "boot_hold_preserves_cfg": true,
+      "host_write_vs_w1c": "host_wrote_ends_set",
+      "references": [
+        "SPIS-03",
+        "SPIS-05",
+        "SPIS-06",
+        "SPIS-07"
+      ]
+    },
+    "i2cm": {
+      "presc_bits": 12,
+      "all_presc_values_legal": true,
+      "cmd_when_disabled": "ignore",
+      "cmd_when_busy": "ignore",
+      "legal_cmd_values": [
+        1,
+        2,
+        4,
+        8,
+        24
+      ],
+      "other_cmd_combinations": "ignore",
+      "txdata_when_busy": "accept_sample_on_write_command_start",
+      "ctrl_presc_when_busy": "ignore",
+      "period_clocks": "4*(PRESC+1)",
+      "command_periods": {
+        "START": 1,
+        "STOP": 1,
+        "WRITE": 9,
+        "READ": 9
+      },
+      "extra_duration": "slave_stretch_plus_up_to_3_input_sync_clocks",
+      "presc_below_15_at_25mhz": "legal_register_value_protocol_rate_outside_tested_i2c_spec",
+      "references": [
+        "SPEC:9:p12",
+        "I2CM-02",
+        "I2CM-04",
+        "I2CM-05",
+        "I2CM-06",
+        "I2CM-07"
+      ]
+    },
+    "i2cs": {
+      "register_bits": 8,
+      "pointer": "byte_modulo_8_acknowledged",
+      "address_effective": "next_start",
+      "incomplete_byte": "discard_on_start_or_stop_before_bit8",
+      "external_write_vs_w1c": "master_wrote_ends_set",
+      "references": [
+        "SPEC:9:p13",
+        "I2CS-04",
+        "I2CS-05",
+        "I2CS-06",
+        "I2CS-07",
+        "I2CS-08"
+      ]
+    }
+  },
+  "requirements": [
+    {
+      "id": "BOOT-01",
+      "classification": "specified",
+      "references": [
+        "SPEC:6"
+      ]
+    },
+    {
+      "id": "BOOT-02",
+      "classification": "specified",
+      "references": [
+        "SPEC:6"
+      ]
+    },
+    {
+      "id": "BOOT-03",
+      "classification": "specified",
+      "references": [
+        "SPEC:6"
+      ]
+    },
+    {
+      "id": "BOOT-04",
+      "classification": "specified",
+      "references": [
+        "SPEC:6"
+      ]
+    },
+    {
+      "id": "BOOT-05",
+      "classification": "specified",
+      "references": [
+        "SPEC:6"
+      ]
+    },
+    {
+      "id": "CLK-01",
+      "classification": "specified",
+      "references": [
+        "SPEC:10"
+      ]
+    },
+    {
+      "id": "CNT-01",
+      "classification": "specified",
+      "references": [
+        "SPEC:7"
+      ]
+    },
+    {
+      "id": "CNT-02",
+      "classification": "specified",
+      "references": [
+        "SPEC:7"
+      ]
+    },
+    {
+      "id": "CNT-03",
+      "classification": "specified",
+      "references": [
+        "SPEC:7"
+      ]
+    },
+    {
+      "id": "CNT-04",
+      "classification": "specified",
+      "references": [
+        "SPEC:7"
+      ]
+    },
+    {
+      "id": "CNT-05",
+      "classification": "specified",
+      "references": [
+        "SPEC:7"
+      ]
+    },
+    {
+      "id": "CNT-06",
+      "classification": "specified",
+      "references": [
+        "SPEC:7"
+      ]
+    },
+    {
+      "id": "CORE-01",
+      "classification": "specified",
+      "references": [
+        "SPEC:4"
+      ]
+    },
+    {
+      "id": "CORE-02",
+      "classification": "specified",
+      "references": [
+        "SPEC:4"
+      ]
+    },
+    {
+      "id": "CORE-03",
+      "classification": "specified",
+      "references": [
+        "SPEC:4"
+      ]
+    },
+    {
+      "id": "CORE-04",
+      "classification": "specified",
+      "references": [
+        "SPEC:4"
+      ]
+    },
+    {
+      "id": "CORE-05",
+      "classification": "specified",
+      "references": [
+        "SPEC:4"
+      ]
+    },
+    {
+      "id": "CORE-06",
+      "classification": "specified",
+      "references": [
+        "SPEC:4"
+      ]
+    },
+    {
+      "id": "CORE-07",
+      "classification": "specified",
+      "references": [
+        "SPEC:4"
+      ]
+    },
+    {
+      "id": "CORE-08",
+      "classification": "specified",
+      "references": [
+        "SPEC:4"
+      ]
+    },
+    {
+      "id": "CORE-09",
+      "classification": "specified",
+      "references": [
+        "SPEC:4"
+      ]
+    },
+    {
+      "id": "CORE-10",
+      "classification": "specified",
+      "references": [
+        "SPEC:4"
+      ]
+    },
+    {
+      "id": "CORE-11",
+      "classification": "specified",
+      "references": [
+        "SPEC:4"
+      ]
+    },
+    {
+      "id": "CORE-12",
+      "classification": "specified",
+      "references": [
+        "SPEC:4"
+      ]
+    },
+    {
+      "id": "CORE-13",
+      "classification": "specified",
+      "references": [
+        "SPEC:4"
+      ]
+    },
+    {
+      "id": "GPIO-01",
+      "classification": "specified",
+      "references": [
+        "SPEC:7"
+      ]
+    },
+    {
+      "id": "GPIO-02",
+      "classification": "specified",
+      "references": [
+        "SPEC:7"
+      ]
+    },
+    {
+      "id": "I2CM-01",
+      "classification": "specified",
+      "references": [
+        "SPEC:9"
+      ]
+    },
+    {
+      "id": "I2CM-02",
+      "classification": "specified",
+      "references": [
+        "SPEC:9"
+      ]
+    },
+    {
+      "id": "I2CM-03",
+      "classification": "specified",
+      "references": [
+        "SPEC:9"
+      ]
+    },
+    {
+      "id": "I2CM-04",
+      "classification": "specified",
+      "references": [
+        "SPEC:9"
+      ]
+    },
+    {
+      "id": "I2CM-05",
+      "classification": "specified",
+      "references": [
+        "SPEC:9"
+      ]
+    },
+    {
+      "id": "I2CM-06",
+      "classification": "specified",
+      "references": [
+        "SPEC:9"
+      ]
+    },
+    {
+      "id": "I2CM-07",
+      "classification": "specified",
+      "references": [
+        "SPEC:9"
+      ]
+    },
+    {
+      "id": "I2CS-01",
+      "classification": "specified",
+      "references": [
+        "SPEC:9"
+      ]
+    },
+    {
+      "id": "I2CS-02",
+      "classification": "specified",
+      "references": [
+        "SPEC:9"
+      ]
+    },
+    {
+      "id": "I2CS-03",
+      "classification": "specified",
+      "references": [
+        "SPEC:9"
+      ]
+    },
+    {
+      "id": "I2CS-04",
+      "classification": "specified",
+      "references": [
+        "SPEC:9"
+      ]
+    },
+    {
+      "id": "I2CS-05",
+      "classification": "specified",
+      "references": [
+        "SPEC:9"
+      ]
+    },
+    {
+      "id": "I2CS-06",
+      "classification": "specified",
+      "references": [
+        "SPEC:9"
+      ]
+    },
+    {
+      "id": "I2CS-07",
+      "classification": "specified",
+      "references": [
+        "SPEC:9"
+      ]
+    },
+    {
+      "id": "I2CS-08",
+      "classification": "specified",
+      "references": [
+        "SPEC:9"
+      ]
+    },
+    {
+      "id": "KSB-01",
+      "classification": "specified",
+      "references": [
+        "SPEC:5"
+      ]
+    },
+    {
+      "id": "KSB-02",
+      "classification": "specified",
+      "references": [
+        "SPEC:5"
+      ]
+    },
+    {
+      "id": "KSB-03",
+      "classification": "specified",
+      "references": [
+        "SPEC:5"
+      ]
+    },
+    {
+      "id": "KSB-04",
+      "classification": "specified",
+      "references": [
+        "SPEC:5"
+      ]
+    },
+    {
+      "id": "KSB-05",
+      "classification": "specified",
+      "references": [
+        "SPEC:5"
+      ]
+    },
+    {
+      "id": "MAP-01",
+      "classification": "specified",
+      "references": [
+        "SPEC:3"
+      ]
+    },
+    {
+      "id": "MAP-02",
+      "classification": "specified",
+      "references": [
+        "SPEC:3"
+      ]
+    },
+    {
+      "id": "MAP-03",
+      "classification": "undefined",
+      "references": [
+        "SPEC:3"
+      ]
+    },
+    {
+      "id": "MAP-04",
+      "classification": "specified",
+      "references": [
+        "SPEC:3"
+      ]
+    },
+    {
+      "id": "MAP-05",
+      "classification": "specified",
+      "references": [
+        "SPEC:3"
+      ]
+    },
+    {
+      "id": "MAP-06",
+      "classification": "specified",
+      "references": [
+        "SPEC:3"
+      ]
+    },
+    {
+      "id": "MAP-07",
+      "classification": "specified",
+      "references": [
+        "SPEC:3"
+      ]
+    },
+    {
+      "id": "MEM-01",
+      "classification": "specified",
+      "references": [
+        "SPEC:6"
+      ]
+    },
+    {
+      "id": "MEM-02",
+      "classification": "specified",
+      "references": [
+        "SPEC:6"
+      ]
+    },
+    {
+      "id": "MEM-03",
+      "classification": "specified",
+      "references": [
+        "SPEC:6"
+      ]
+    },
+    {
+      "id": "MEM-04",
+      "classification": "specified",
+      "references": [
+        "SPEC:6"
+      ]
+    },
+    {
+      "id": "RST-01",
+      "classification": "specified",
+      "references": [
+        "SPEC:10"
+      ]
+    },
+    {
+      "id": "RST-02",
+      "classification": "specified",
+      "references": [
+        "SPEC:10"
+      ]
+    },
+    {
+      "id": "RST-03",
+      "classification": "specified",
+      "references": [
+        "SPEC:10"
+      ]
+    },
+    {
+      "id": "RST-04",
+      "classification": "specified",
+      "references": [
+        "SPEC:10:p15"
+      ]
+    },
+    {
+      "id": "SIM-01",
+      "classification": "specified",
+      "references": [
+        "SPEC:7"
+      ]
+    },
+    {
+      "id": "SPIM-01",
+      "classification": "specified",
+      "references": [
+        "SPEC:8"
+      ]
+    },
+    {
+      "id": "SPIM-02",
+      "classification": "specified",
+      "references": [
+        "SPEC:8"
+      ]
+    },
+    {
+      "id": "SPIM-03",
+      "classification": "specified",
+      "references": [
+        "SPEC:8"
+      ]
+    },
+    {
+      "id": "SPIM-04",
+      "classification": "specified",
+      "references": [
+        "SPEC:8"
+      ]
+    },
+    {
+      "id": "SPIM-05",
+      "classification": "specified",
+      "references": [
+        "SPEC:8"
+      ]
+    },
+    {
+      "id": "SPIM-06",
+      "classification": "specified",
+      "references": [
+        "SPEC:8"
+      ]
+    },
+    {
+      "id": "SPIM-07",
+      "classification": "specified",
+      "references": [
+        "SPEC:8"
+      ]
+    },
+    {
+      "id": "SPIS-01",
+      "classification": "specified",
+      "references": [
+        "SPEC:8"
+      ]
+    },
+    {
+      "id": "SPIS-02",
+      "classification": "specified",
+      "references": [
+        "SPEC:8"
+      ]
+    },
+    {
+      "id": "SPIS-03",
+      "classification": "specified",
+      "references": [
+        "SPEC:8"
+      ]
+    },
+    {
+      "id": "SPIS-04",
+      "classification": "specified",
+      "references": [
+        "SPEC:8"
+      ]
+    },
+    {
+      "id": "SPIS-05",
+      "classification": "specified",
+      "references": [
+        "SPEC:8"
+      ]
+    },
+    {
+      "id": "SPIS-06",
+      "classification": "specified",
+      "references": [
+        "SPEC:8"
+      ]
+    },
+    {
+      "id": "SPIS-07",
+      "classification": "specified",
+      "references": [
+        "SPEC:8"
+      ]
+    },
+    {
+      "id": "TOP-01",
+      "classification": "specified",
+      "references": [
+        "SPEC:2"
+      ]
+    },
+    {
+      "id": "TOP-02",
+      "classification": "specified",
+      "references": [
+        "SPEC:2"
+      ]
+    },
+    {
+      "id": "TOP-03",
+      "classification": "specified",
+      "references": [
+        "SPEC:2"
+      ]
+    }
+  ],
+  "generation": {
+    "schema_version": 1,
+    "serializer_revision": 1,
+    "default_instances": [
+      {
+        "name": "soc.gpio0",
+        "ip": "gpio",
+        "slot": 0
+      },
+      {
+        "name": "soc.cnt0",
+        "ip": "counters",
+        "slot": 1
+      },
+      {
+        "name": "soc.spim0",
+        "ip": "spi_master",
+        "slot": 2
+      },
+      {
+        "name": "soc.spis0",
+        "ip": "spi_slave",
+        "slot": 3
+      },
+      {
+        "name": "soc.i2cm0",
+        "ip": "i2c_master",
+        "slot": 4
+      },
+      {
+        "name": "soc.i2cs0",
+        "ip": "i2c_slave",
+        "slot": 5
+      },
+      {
+        "name": "soc.simctl0",
+        "ip": "simctl",
+        "slot": 15
+      },
+      {
+        "name": "soc.imem",
+        "ip": "imem",
+        "slot": null
+      },
+      {
+        "name": "soc.dmem",
+        "ip": "dmem",
+        "slot": null
+      },
+      {
+        "name": "soc.decoder",
+        "ip": "decoder",
+        "slot": null
+      },
+      {
+        "name": "soc.cpu0",
+        "ip": "rv32i",
+        "slot": null
+      }
+    ],
+    "ip_banks": {
+      "gpio": "gpio",
+      "counters": "counters",
+      "spi_master": "spim",
+      "spi_slave": "spis",
+      "i2c_master": "i2cm",
+      "i2c_slave": "i2cs",
+      "simctl": "simctl"
+    },
+    "global_parameters": {
+      "soc.imem_bytes": "IMEM_BYTES",
+      "soc.dmem_bytes": "DMEM_BYTES",
+      "soc.clock_hz": "clock_hz"
+    }
+  }
+}

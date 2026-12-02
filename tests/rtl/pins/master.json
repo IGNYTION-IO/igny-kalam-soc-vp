@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "wrapper": "bus_master_wrapper",
+  "provenance": "Private test initiator in tests/rtl/pins/bus_master.sv; KSB pins from Spec v1.1 section 5; other ports are fixture-only",
+  "clock": "clk",
+  "ports": [
+    {"name": "clk", "direction": "in", "width": 1},
+    {"name": "rst_n", "direction": "in", "width": 1},
+    {"name": "boot_hold", "direction": "in", "width": 1},
+    {"name": "halted_i", "direction": "in", "width": 1},
+    {"name": "instruction_i", "direction": "in", "width": 32},
+    {"name": "ksb_rdata", "direction": "in", "width": 32},
+    {"name": "fetch_addr_o", "direction": "out", "width": 8},
+    {"name": "ksb_addr", "direction": "out", "width": 32},
+    {"name": "ksb_re", "direction": "out", "width": 1},
+    {"name": "ksb_we", "direction": "out", "width": 1},
+    {"name": "ksb_be", "direction": "out", "width": 4},
+    {"name": "ksb_wdata", "direction": "out", "width": 32},
+    {"name": "captured_o", "direction": "out", "width": 32},
+    {"name": "captured_valid_o", "direction": "out", "width": 1}
+  ],
+  "views": {
+    "model": {"module": "bus_master", "sources": ["bus_master.sv"]},
+    "student": {"module": "bus_master_student", "sources": ["not_supplied.sv"]}
+  }
+}

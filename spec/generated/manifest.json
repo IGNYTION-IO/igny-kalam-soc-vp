@@ -1,0 +1,134 @@
+{
+  "canonical": "Spec v1.2\nkalam-config-1",
+  "config_sha256": "31204429221fb132cdc5788ec0886decdcebeaeabfd5829eba6ea1e77aa43026",
+  "defaults": {
+    "soc.clock_hz": 25000000,
+    "soc.dmem_bytes": 256,
+    "soc.imem_bytes": 1024,
+    "soc.instances": [
+      {
+        "ip": "counters",
+        "name": "soc.cnt0",
+        "slot": 1
+      },
+      {
+        "ip": "rv32i",
+        "name": "soc.cpu0",
+        "slot": null
+      },
+      {
+        "ip": "decoder",
+        "name": "soc.decoder",
+        "slot": null
+      },
+      {
+        "ip": "dmem",
+        "name": "soc.dmem",
+        "slot": null
+      },
+      {
+        "ip": "gpio",
+        "name": "soc.gpio0",
+        "slot": 0
+      },
+      {
+        "ip": "i2c_master",
+        "name": "soc.i2cm0",
+        "slot": 4
+      },
+      {
+        "ip": "i2c_slave",
+        "name": "soc.i2cs0",
+        "slot": 5
+      },
+      {
+        "ip": "imem",
+        "name": "soc.imem",
+        "slot": null
+      },
+      {
+        "ip": "simctl",
+        "name": "soc.simctl0",
+        "slot": 15
+      },
+      {
+        "ip": "spi_master",
+        "name": "soc.spim0",
+        "slot": 2
+      },
+      {
+        "ip": "spi_slave",
+        "name": "soc.spis0",
+        "slot": 3
+      }
+    ]
+  },
+  "label": "Kalam v1.2",
+  "records": [],
+  "regmap_sha256": "d150c8869f6f1e9e99acaf6842f2ffc435c3084b49e9ffea886badeb8cae7a5b",
+  "schema_version": 1,
+  "simulation": {},
+  "values": {
+    "soc.clock_hz": 25000000,
+    "soc.dmem_bytes": 256,
+    "soc.imem_bytes": 1024,
+    "soc.instances": [
+      {
+        "ip": "counters",
+        "name": "soc.cnt0",
+        "slot": 1
+      },
+      {
+        "ip": "rv32i",
+        "name": "soc.cpu0",
+        "slot": null
+      },
+      {
+        "ip": "decoder",
+        "name": "soc.decoder",
+        "slot": null
+      },
+      {
+        "ip": "dmem",
+        "name": "soc.dmem",
+        "slot": null
+      },
+      {
+        "ip": "gpio",
+        "name": "soc.gpio0",
+        "slot": 0
+      },
+      {
+        "ip": "i2c_master",
+        "name": "soc.i2cm0",
+        "slot": 4
+      },
+      {
+        "ip": "i2c_slave",
+        "name": "soc.i2cs0",
+        "slot": 5
+      },
+      {
+        "ip": "imem",
+        "name": "soc.imem",
+        "slot": null
+      },
+      {
+        "ip": "simctl",
+        "name": "soc.simctl0",
+        "slot": 15
+      },
+      {
+        "ip": "spi_master",
+        "name": "soc.spim0",
+        "slot": 2
+      },
+      {
+        "ip": "spi_slave",
+        "name": "soc.spis0",
+        "slot": 3
+      }
+    ]
+  },
+  "variant": false
+}

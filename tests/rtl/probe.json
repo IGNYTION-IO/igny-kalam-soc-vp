@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "wrapper": "probe_wrapper",
+  "provenance": "Private test fixture: tests/rtl/probe_model.sv and probe_student.sv; no Kalam ports",
+  "clock": "clk_i",
+  "ports": [
+    {"name": "clk_i", "direction": "in", "width": 1},
+    {"name": "rst_ni", "direction": "in", "width": 1},
+    {"name": "enable_i", "direction": "in", "width": 1},
+    {"name": "step_i", "direction": "in", "width": 8},
+    {"name": "value_o", "direction": "out", "width": 8},
+    {"name": "echo_o", "direction": "out", "width": 64}
+  ],
+  "views": {
+    "model": {"module": "probe_model", "sources": ["probe_model.sv"]},
+    "student": {"module": "probe_student", "sources": ["probe_student.sv"]}
+  }
+}
