@@ -8,13 +8,12 @@ student-platform qualification.
 
 ## Run
 
-Use the installed foundation Python. The build directory must be new and under
+Run it with `igny run` (see [Getting started](../../../docs/GETTING_STARTED.md)). The build directory must be new and under
 `/tmp`; the runner writes `evidence.json` there and leaves the artifacts for
 inspection.
 
 ```sh
-~/Crucible/packages/igny_foundation_pkg_ubuntu_3.12.10.0/Python/bin/python3 -B \
-  adapters/readiness/g1/run.py --build-dir /tmp/kalam-g1
+igny run adapters/readiness/g1/run.py --build-dir /tmp/kalam-g1
 ```
 
 Defaults select these tools, as igny installs them:
@@ -46,8 +45,7 @@ Use `run.py` for the full gate evidence, including the negative controls. The
 public-command regression test repeats it in isolated scratch:
 
 ```sh
-~/Crucible/packages/igny_foundation_pkg_ubuntu_3.12.10.0/Python/bin/python3 -B \
-  adapters/readiness/g1/test_g1.py -v
+igny run adapters/readiness/g1/test_g1.py -v
 ```
 
 ## What is measured

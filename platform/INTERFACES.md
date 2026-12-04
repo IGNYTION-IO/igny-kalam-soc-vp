@@ -1,9 +1,8 @@
 # Kalam-SoC platform interfaces
 
-The runner and RTL integration boundaries in this document are designs, not yet
-implemented. The gated UT/LT entry point described under the debug binding
-integration section is implemented. See the [execution skeleton](README.md) for the
-current platform entry points.
+The platform supports backdoor-loaded UT and LT runs through the session
+below. The RTL integration sections describe the planned interfaces. See the
+[execution skeleton](README.md) for the platform composition.
 
 Authority: Spec v1.2 CORE-01..13, KSB-01..05, MEM-01..04, MAP-01..07,
 RST-01..03, TOP-03 and SIM-01. Existing register/configuration generators,
@@ -16,24 +15,53 @@ provenance and host exit-code mapping. The platform owns SystemC composition,
 clock/control publication, admission to the boot window, execution and final
 settlement. The platform receives decoded words; it does not parse ELF files.
 
-The proposed C++ source API is:
+Link `kalam_platform_debug_session` and include
+`<kalam/platform/debug_session.hpp>`. For a plain run, use the same session
+with `stop_on_attach=false` and an empty endpoint. The runner supplies a
+sink with an empty `stopped(const riscv::debug::stop_record&)` method. This
+mode opens no connection and requires no call to `target()`.
 
-| Operation | Input | Result |
-| --- | --- | --- |
-| `make_session(plan)` | Resolved chip profile, selected rungs, boot policy and a positive whole-run cycle budget | A session owning the sole root module `soc`, or a typed configuration refusal |
-| `session.stage_imem(words)` | Complete list of `{byte_address, uint32_value}` words in little-endian instruction order | Validated immutable staging data, or a typed load refusal; no memory write yet |
-| `session.run()` | No additional configuration; consumes the staged image and original plan | One execution/settlement and a final `run_report` |
-| `session.report()` | None | Pure snapshot; final report after `run`, phase/error information before it |
+1. Register a CCI broker and install presets. Select `cpu::rung::ut` or
+   `cpu::rung::lt`, with `soc.quantum_cycles=1` and the matching
+   `soc.cpu0.abstraction` if that parameter is preset.
+2. Construct `kalam::platform::debug_session::make({rung, cycle_budget, false, {}}, putc)`
+   on the SystemC owner thread. The budget is positive. `putc` is a caller-owned
+   `std::ostream` that outlives the session. Use an `std::ostringstream` to
+   capture the firmware's PUTC bytes for the runner's report.
+3. Call `session->stage_imem(words)` once with decoded little-endian IMEM
+   words. Call `session->advance(sink)`, then `session->report()`. While the
+   phase is `running`, repeat on the same thread. A plain run should reach
+   `finished`. If it parks, treat that as a driver error.
+4. Read `report.completion` as `exited`, `budget`, `halted` or `failed`. An EXIT carries
+   the full firmware value in `report.stop->exit_value`. Budget exhaustion
+   carries no EXIT value. When `report.cpu` is present, `cycles` gives the
+   whole-run count and `retired` gives instret. Report failure from
+   `report.detail`. The captured bytes remain available on every outcome.
+
+A session runs plain when the plan disables attach and supplies no debug
+endpoint. Calling `target()` before an architectural halt opts into debugger
+behaviour for the remainder of the session. With attach, a debug endpoint or
+an acquired target, the halt is a resumable parked stop.
+
+A plain CPU halt finishes the session and publishes one terminal
+`target_halt` stop with no EXIT value. `report.halt` contains the typed
+`cpu::halt_reason`, the faulting PC, settled instret and the snapshot's
+`cycles` value at the closing edge of the halting instruction, including when
+that edge reaches the cycle budget. Cycles count from zero and include reset
+and boot. The settled `report.cpu` snapshot remains
+available and `report.detail` is empty. `report.stop->target_code` spells the
+cause as `ecall`, `ebreak`, `illegal`, `misaligned_load`, `misaligned_store`
+or `misaligned_target`. These are platform cause codes. The kit comparison
+uses status, PC and instret.
 
 One session and one SystemC elaboration are supported per process. A session
 is single-use: staging is accepted only before execution, and a second run or
 a post-start preset change is refused. Destruction follows kernel completion.
 Backdoor boot requires exactly one successful staging transaction; staging
-again is refused. Configuration/load errors retain `phase`, `component`,
-`code`, `question` and `detail`. Pre-run reports preserve uninitialized/invalid
-state rather than presenting unavailable values as zero.
-The existing one-shot CPU thread must be extended for the boot barrier below;
-calling `run_cycles` again after its bounded run is not a resume mechanism.
+again is refused. Construction-time configuration and staging refusals are
+reported as exceptions. If elaboration refuses the configuration on the
+first `advance`, `report()` gives completion `failed`, with `detail` set and
+no stop or CPU snapshot. Pre-run reports leave stop and CPU values empty.
 
 Before construction, the runner registers one CCI broker and installs its
 validated presets. The session uses that broker and the existing per-instance
@@ -77,6 +105,27 @@ already committed effects. The session uses the binding's existing
 settlement path. The boot loader still requires LT kernel time in the
 load cycle, at or after its opening edge and before its closing edge.
 
+## Combinational CPU blocks
+
+The session accepts optional adder and branch-comparator backends that
+implement `<kalam/cpu/blocks.hpp>`. The caller owns the backends and calls
+`session->bind_blocks(adder, comparator)` before the first advance. Pass
+null for a backend that was omitted from the build.
+
+Set `soc.cpu0.core.alu_adder.view` and `soc.cpu0.core.br_cmp.view` before
+construction. Each accepts `model`, `rtl` or `shadow` at UT and LT.
+`model` is the default. A request for `rtl` or `shadow` without the
+corresponding backend is refused at elaboration.
+
+Both RTL modes use the backend result. Shadow also compares the result
+with the model on the same inputs. At the first difference, the session
+reports failure with detail beginning `SHADOW_MISMATCH`, followed by the
+block and port, RTL and model values, the zero-based CPU cycle (including
+reset and boot), and the PC in eight hexadecimal digits after `0x`.
+The rejected instruction does not perform a data access or retire. A debugger
+preview can compute the result without reporting a failure before the
+instruction is released.
+
 ## Backdoor loading lifecycle
 
 The runner validates ELF architecture and segments against the resolved
@@ -113,15 +162,12 @@ interactive control changes remain unsupported until their barriers exist.
 Other boot policies, including real SPI boot, require their own implemented
 path and admission; this contract supplies no synthetic SPI completion.
 
-## Completion and report
+## Completion and detailed report design
 
-`run_report.completion` distinguishes an observed committed EXIT, budget
-exhaustion, and a framework/model failure. Configuration and staging refusals
-also carry phase and diagnostic information; they cannot produce a run PASS.
-Architectural halt state and its cause/PC are separate report fields. A halt
-does not fabricate EXIT; without EXIT the bounded run remains non-success.
-Only actual EXIT with value zero can represent firmware success. The runner
-maps these results to documented host exit codes.
+The completion kind distinguishes a committed EXIT, budget exhaustion, a plain
+CPU halt and a framework or model failure. The runner maps those outcomes and any
+configuration or staging exceptions to host exit codes. Only EXIT with
+value zero represents firmware success.
 
 EXIT is an ordinary retiring store. The composition registers the simctl
 range as a commit barrier, and the real target requests stop when its effect
@@ -132,7 +178,7 @@ drain a failed instruction's prospective closing edge or present speculative
 state as a settled SoC result. A broken target that already advanced kernel
 time cannot be rolled back or reported as a successful run.
 
-The report includes:
+The planned detailed runner report includes:
 
 - the effective profile, regmap/source identity, full configuration digest,
   canonical records and default/variant label;

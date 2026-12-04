@@ -25,7 +25,14 @@ struct debug_session_plan {
 };
 
 enum class session_phase { configured, staged, running, parked, finished };
-enum class session_completion { pending, exited, budget, failed };
+enum class session_completion { pending, exited, budget, failed, halted };
+
+struct session_halt {
+    cpu::halt_reason cause;
+    std::uint32_t pc;
+    std::uint64_t instret;
+    std::uint64_t cycle;
+};
 
 struct debug_session_report {
     session_phase phase = session_phase::configured;
@@ -34,6 +41,7 @@ struct debug_session_report {
     std::optional<riscv::debug::stop_record> stop;
     std::optional<cpu::debug::snapshot> cpu;
     std::string detail;
+    std::optional<session_halt> halt;
 };
 
 class debug_session {
@@ -46,6 +54,9 @@ public:
     debug_session& operator=(const debug_session&) = delete;
 
     void stage_imem(std::vector<image_word>);
+    // Backends are optional and caller-owned. Bind before the first advance.
+    void bind_blocks(cpu::alu_adder_rtl* adder, cpu::br_cmp_rtl* comparator);
+    // Acquiring the target opts into resumable debugger halts for this session.
     riscv::debug::target& target();
     // Advance through at most one gate release. Emit a newly settled stop
     // once. A parked stop remains available through report() and target().

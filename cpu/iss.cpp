@@ -7,6 +7,8 @@
 // Description : RV32I instruction-set core implementation.
 // =============================================================================
 #include <kalam/cpu/iss.hpp>
+#include <iomanip>
+#include <sstream>
 #include <stdexcept>
 
 namespace kalam::cpu {
@@ -24,6 +26,15 @@ std::uint32_t arithmetic_right(std::uint32_t value, unsigned amount) {
 }
 
 void iss::reset() { state_ = {}; state_.initialized = true; ++generation_; }
+void issue::check_shadow(std::uint64_t cycle) const {
+    if (!difference_) return;
+    const auto& diff = *difference_;
+    std::ostringstream detail;
+    detail << "SHADOW_MISMATCH " << diff.port << " rtl=0x" << std::hex << diff.rtl
+           << " model=0x" << diff.model << " at cycle " << std::dec << cycle
+           << ", pc=0x" << std::hex << std::setfill('0') << std::setw(8) << pc_;
+    throw std::runtime_error(detail.str());
+}
 void iss::validate(const issue& p) const {
     if (p.owner_ != this || p.generation_ != generation_ || p.pc_ != state_.pc)
         throw std::logic_error("stale, consumed or foreign CPU issue");
@@ -42,6 +53,17 @@ issue iss::prepare(std::uint32_t instruction, control ctrl) const {
     const auto a = state_.x[(instruction >> 15) & 31];
     const auto b = state_.x[(instruction >> 20) & 31];
     const auto immediate = extend(instruction >> 20, 12);
+    bool adder_used = false;
+    auto sum = [&](std::uint32_t lhs, std::uint32_t rhs, bool sub = false) {
+        adder_used = true;
+        const auto model = sub ? lhs - rhs : lhs + rhs;
+        if (!adder_) return model;
+        const auto rtl = adder_->sum(lhs, rhs, sub);
+        if (shadow_adder_ && rtl != model)
+            p.difference_ = issue::difference{"alu_adder.sum_o", rtl, model};
+        return rtl;
+    };
+    bool branch = false;
     auto halt = [&](halt_reason why) {
         p.halt_ = why; p.next_pc_ = p.pc_; p.rd_ = 0; p.memory_ = {};
     };
@@ -51,9 +73,9 @@ issue iss::prepare(std::uint32_t instruction, control ctrl) const {
     };
     switch (opcode) {
     case 0x37: // LUI
-        p.rd_ = rd; p.value_ = instruction & 0xfffff000u; break;
+        p.rd_ = rd; p.value_ = sum(0, instruction & 0xfffff000u); break;
     case 0x17: // AUIPC
-        p.rd_ = rd; p.value_ = p.pc_ + (instruction & 0xfffff000u); break;
+        p.rd_ = rd; p.value_ = sum(p.pc_, instruction & 0xfffff000u); break;
     case 0x6f: { // JAL
         const auto imm = extend(((instruction >> 31) << 20) | (((instruction >> 12) & 255) << 12) |
             (((instruction >> 20) & 1) << 11) | (((instruction >> 21) & 1023) << 1), 21);
@@ -61,23 +83,11 @@ issue iss::prepare(std::uint32_t instruction, control ctrl) const {
     }
     case 0x67: // JALR (source operands sampled before any rd write)
         if (f3 != 0) { halt(halt_reason::illegal); break; }
-        p.rd_ = rd; p.value_ = p.pc_ + 4; target((a + immediate) & ~std::uint32_t{1}); break;
-    case 0x63: { // Conditional branches; untaken targets need not align.
-        bool taken = false;
-        switch (f3) {
-        case 0: taken = a == b; break;
-        case 1: taken = a != b; break;
-        case 4: taken = signed_less(a,b); break;
-        case 5: taken = !signed_less(a,b); break;
-        case 6: taken = a < b; break;
-        case 7: taken = a >= b; break;
-        default: halt(halt_reason::illegal); break;
-        }
-        const auto imm = extend(((instruction >> 31) << 12) | (((instruction >> 7) & 1) << 11) |
-            (((instruction >> 25) & 63) << 5) | (((instruction >> 8) & 15) << 1), 13);
-        if (taken) target(p.pc_ + imm);
+        p.rd_ = rd; p.value_ = p.pc_ + 4; target(sum(a, immediate) & ~std::uint32_t{1}); break;
+    case 0x63: // Conditional branches; untaken targets need not align.
+        if (f3 == 2 || f3 == 3) halt(halt_reason::illegal);
+        else branch = true;
         break;
-    }
     case 0x03: { // Loads: adapter supplies the complete aligned KSB word.
         unsigned width = 0;
         switch (f3) {
@@ -87,7 +97,7 @@ issue iss::prepare(std::uint32_t instruction, control ctrl) const {
         default: halt(halt_reason::illegal); break;
         }
         if (!width) break;
-        const auto address = a + immediate;
+        const auto address = sum(a, immediate);
         if (address & (width-1)) { halt(halt_reason::misaligned_load); break; }
         p.rd_ = rd; p.load_signed_ = f3 == 0 || f3 == 1;
         p.memory_ = {memory_op::load, address, 0, width,
@@ -98,7 +108,7 @@ issue iss::prepare(std::uint32_t instruction, control ctrl) const {
         if (f3 > 2) { halt(halt_reason::illegal); break; }
         const unsigned width = 1u << f3;
         const auto imm = extend(((instruction >> 25) << 5) | ((instruction >> 7) & 31),12);
-        const auto address = a + imm;
+        const auto address = sum(a, imm);
         if (address & (width-1)) { halt(halt_reason::misaligned_store); break; }
         const auto data = width == 4 ? b : (b & ((1u << (width*8))-1)) << ((address & 3)*8);
         p.memory_ = {memory_op::store, address, data, width,
@@ -108,7 +118,7 @@ issue iss::prepare(std::uint32_t instruction, control ctrl) const {
     case 0x13: // Register-immediate.
         p.rd_ = rd;
         switch (f3) {
-        case 0: p.value_ = a + immediate; break;
+        case 0: p.value_ = sum(a, immediate); break;
         case 2: p.value_ = signed_less(a,immediate); break;
         case 3: p.value_ = a < immediate; break;
         case 4: p.value_ = a ^ immediate; break;
@@ -127,11 +137,11 @@ issue iss::prepare(std::uint32_t instruction, control ctrl) const {
         break;
     case 0x33: // Register-register; only SUB/SRA use funct7=0x20.
         p.rd_ = rd;
-        if (f7 == 32 && f3 == 0) p.value_ = a - b;
+        if (f7 == 32 && f3 == 0) p.value_ = sum(a, b, true);
         else if (f7 == 32 && f3 == 5) p.value_ = arithmetic_right(a,b);
         else if (f7 != 0) halt(halt_reason::illegal);
         else switch (f3) {
-        case 0: p.value_ = a + b; break;
+        case 0: p.value_ = sum(a, b); break;
         case 1: p.value_ = a << (b & 31); break;
         case 2: p.value_ = signed_less(a,b); break;
         case 3: p.value_ = a < b; break;
@@ -149,6 +159,31 @@ issue iss::prepare(std::uint32_t instruction, control ctrl) const {
              instruction == 0x00100073 ? halt_reason::ebreak : halt_reason::illegal);
         break;
     default: halt(halt_reason::illegal); break;
+    }
+    // Other decoder classes default to ADD with rs1 and rs2. A legal
+    // non-add register operation bypasses the adder entirely.
+    const bool other_alu = (opcode == 0x13 || opcode == 0x33) &&
+                           p.halt_ == halt_reason::none && f3 != 0;
+    if (adder_ && !adder_used && !other_alu) sum(a, b);
+    if (branch || comparator_) {
+        const unsigned op = branch ? f3 : 0;
+        bool model = false;
+        switch (op) {
+        case 0: model = a == b; break;
+        case 1: model = a != b; break;
+        case 4: model = signed_less(a,b); break;
+        case 5: model = !signed_less(a,b); break;
+        case 6: model = a < b; break;
+        case 7: model = a >= b; break;
+        }
+        const bool taken = comparator_ ? comparator_->taken(a, b, op) : model;
+        if (shadow_comparator_ && taken != model && !p.difference_)
+            p.difference_ = issue::difference{"br_cmp.taken_o", taken, model};
+        if (branch && taken) {
+            const auto imm = extend(((instruction >> 31) << 12) | (((instruction >> 7) & 1) << 11) |
+                (((instruction >> 25) & 63) << 5) | (((instruction >> 8) & 15) << 1), 13);
+            target(p.pc_ + imm);
+        }
     }
     return p;
 }

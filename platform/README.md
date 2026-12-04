@@ -177,8 +177,7 @@ does not invent execution. A later reset erases memory and does not replay boot.
 not the continued validity of its bytes after a later reset.
 
 ```sh
-$HOME/Crucible/packages/igny_foundation_pkg_ubuntu_3.12.10.0/Python/bin/python3 -B \
-  tests/platform/run_memory_checks.py --build-dir /tmp/kalam-memory-build
+igny run tests/platform/run_memory_checks.py --build-dir /tmp/kalam-memory-build
 ```
 
 This checks actual CPU fetches, word/byte/halfword DMEM accesses, reset/hold,
@@ -218,8 +217,7 @@ SPI/I2C models. ELF/session APIs, complete inventory and independent ISA
 acceptance remain separate work.
 
 ```sh
-$HOME/Crucible/packages/igny_foundation_pkg_ubuntu_3.12.10.0/Python/bin/python3 -B \
-  tests/platform/run_decoder_checks.py --build-dir /tmp/kalam-decoder-build
+igny run tests/platform/run_decoder_checks.py --build-dir /tmp/kalam-decoder-build
 ```
 
 This checks real data routes, address aliases, byte enables, ignored
@@ -255,8 +253,7 @@ and do not become a successful EXIT. A reset before the instruction erases
 the program under Spec v1.2; no boot replay or EXIT is invented.
 
 ```sh
-$HOME/Crucible/packages/igny_foundation_pkg_ubuntu_3.12.10.0/Python/bin/python3 -B \
-  tests/platform/run_simctl_checks.py --build-dir /tmp/kalam-simctl-build
+igny run tests/platform/run_simctl_checks.py --build-dir /tmp/kalam-simctl-build
 ```
 
 The native tests run a real loaded CPU program through the memories,
@@ -282,8 +279,7 @@ peripheral inventory, independent ISA reference or CX/RTL result.
 The real-IP integration check is separate from the fixture-only wrapper check:
 
 ```sh
-$HOME/Crucible/packages/igny_foundation_pkg_ubuntu_3.12.10.0/Python/bin/python3 -B \
-  tests/platform/run_ip_checks.py --build-dir /tmp/kalam-platform-ip-build
+igny run tests/platform/run_ip_checks.py --build-dir /tmp/kalam-platform-ip-build
 ```
 
 It constructs the real CPU, GPIO and counters, and checks UT/LT reads,
@@ -299,8 +295,7 @@ consumers, stable source/library pins and isolated assertion-producing faults.
 Its receipt is `platform-ip-result.json`.
 
 ```sh
-$HOME/Crucible/packages/igny_foundation_pkg_ubuntu_3.12.10.0/Python/bin/python3 -B \
-  tests/platform/run_checks.py --build-dir /tmp/kalam-wrapper-build
+igny run tests/platform/run_checks.py --build-dir /tmp/kalam-wrapper-build
 ```
 
 The top-level build consumes `cmake/KalamSystemC.cmake`, the admitted CMake
@@ -320,8 +315,7 @@ directories and their test directories are consumed when present; their
 implementation, tests and review remain with their owners.
 
 ```sh
-$HOME/Crucible/packages/igny_foundation_pkg_ubuntu_3.12.10.0/Python/bin/python3 -B \
-  tests/platform/run_header_audit_checks.py --build-dir /tmp/kalam-header-audit-build
+igny run tests/platform/run_header_audit_checks.py --build-dir /tmp/kalam-header-audit-build
 ```
 
 This forces the native consumers to finish writing their projections before

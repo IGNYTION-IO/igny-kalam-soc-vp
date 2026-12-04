@@ -49,7 +49,7 @@ warnings. The upstream CMake package's automatic host compiler cache is disabled
 From the repository root, using a new scratch directory:
 
 ```sh
-$HOME/Crucible/packages/igny_foundation_pkg_ubuntu_3.12.10.0/Python/bin/python3 -B tests/rtl/run_checks.py --build-dir /tmp/kalam-rtl-wrapper-checks --mutations
+igny run tests/rtl/run_checks.py --build-dir /tmp/kalam-rtl-wrapper-checks --mutations
 ```
 
 The runner saves commands, outputs, source/tool/kernel hashes and fault results

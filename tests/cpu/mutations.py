@@ -17,7 +17,7 @@ import tempfile
 
 ROOT=Path(__file__).resolve().parents[2]
 CASES=[
-    ('JALR bit zero', 'target((a + immediate) & ~std::uint32_t{1});', 'target(a + immediate);'),
+    ('JALR bit zero', 'target(sum(a, immediate) & ~std::uint32_t{1});', 'target(sum(a, immediate));'),
     ('shift amount', 'a << (b & 31)', 'a << (b & 15)'),
     ('signed compare', '(a ^ 0x80000000u) < (b ^ 0x80000000u)', 'a < b'),
     ('logical right', 'a >> ((instruction >> 20) & 31)', 'arithmetic_right(a,(instruction >> 20) & 31)'),

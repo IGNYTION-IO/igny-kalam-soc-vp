@@ -17,36 +17,40 @@ the repository root.
 
 ## 2. Install the tools with igny
 
+Start igny in the shell (`igny` accepts only `init` until you do), then create an igny environment
+for the prototype and bind the tools to it:
+
 ```sh
-igny tool install systemc --version 3.0.2
-igny tool install verilator --version 5.052
-igny tool install cmake --version 4.4.5
-igny tool install make --version 4.4.1
-igny tool install riscv-none-elf-gcc --version 14.2.0
-igny tool list
+igny init
+igny env create kalam-vp
+igny tool install systemc --version 3.0.2 --env kalam-vp
+igny tool install verilator --version 5.052 --env kalam-vp
+igny tool install cmake --version 4.4.5 --env kalam-vp
+igny tool install make --version 4.4.1 --env kalam-vp
+igny tool install riscv-none-elf-gcc --version 14.2.0 --env kalam-vp
+igny env show kalam-vp
 ```
 
-`igny tool list` should show `systemc@3.0.2`, `verilator@5.052`, `cmake@4.4.5`, `make@4.4.1` and
-`riscv-none-elf-gcc@14.2.0`. igny installs each tool under `~/Crucible/tools/<tool>/<version>/`.
-The build looks for the tools there, and refuses any other copy or version, so that everyone
-builds with the same tools.
+`igny env show kalam-vp` should list `systemc 3.0.2`, `verilator 5.052`, `cmake 4.4.5`,
+`make 4.4.1` and `riscv-none-elf-gcc 14.2.0`. igny installs each tool under
+`~/Crucible/tools/<tool>/<version>/`. The build looks for the tools there, and refuses any other
+copy or version, so that everyone builds with the same tools.
 
 If `igny tool install` fails because the environment variable `CRUCIBLE_ENV` names another
 environment, run `unset CRUCIBLE_ENV` and try again.
 
 ## 3. Set up the shell
 
-Run this in every new shell before building. It names the tools igny installed (step 5 adds
-`BUILD`, the build directory):
+Run this in every new shell before building. `igny init` sets up igny in the shell, and
+`CRUCIBLE_ENV` selects the `kalam-vp` environment from step 2. From then on, `igny run <tool>`
+runs that environment's tools (`cmake`, `ctest`, `make`, ...), and `igny run <script.py>` runs
+the project's Python scripts with the igny foundation Python. The last line keeps Python from
+writing `__pycache__` folders into the source tree:
 
 ```sh
-export CRU="$HOME/Crucible"
-export PY="$CRU/packages/igny_foundation_pkg_ubuntu_3.12.10.0/Python/bin/python3"
-export CMAKE="$CRU/tools/cmake/4.4.5/tool_bin/cmake"
-export CTEST="$CRU/tools/cmake/4.4.5/tool_bin/ctest"
-export MAKE_BIN="$CRU/tools/make/4.4.1/tool_bin/make"
-export RV="$CRU/tools/riscv-none-elf-gcc/14.2.0/tool_bin"
-export PATH="$CRU/tools/verilator/5.052/tool_bin:$RV:$PATH"
+igny init
+export CRUCIBLE_ENV=kalam-vp
+export PYTHONDONTWRITEBYTECODE=1
 ```
 
 ## 4. Get the source
@@ -63,9 +67,9 @@ Build outside the source tree; the build refuses a directory inside it. These co
 
 ```sh
 export BUILD="$PWD/../igny-kalam-soc-vp-build"
-"$CMAKE" -S . -B "$BUILD" -DKALAM_PYTHON="$PY" -DCMAKE_MAKE_PROGRAM="$MAKE_BIN" -DCMAKE_CXX_COMPILER=/usr/bin/g++
-"$CMAKE" --build "$BUILD" -j8
-"$CTEST" --test-dir "$BUILD" -j8
+igny run cmake -S . -B "$BUILD"
+igny run cmake --build "$BUILD" -j8
+igny run ctest --test-dir "$BUILD" -j8
 ```
 
 The build should finish with no warnings, and CTest should end with
@@ -77,7 +81,7 @@ timed (LT) levels, the chip composition, the register generator and the GDB serv
 ## 6. Build the firmware demos
 
 ```sh
-"$MAKE_BIN" -C fw BUILD="$BUILD/fw"
+igny run make -C fw BUILD="$BUILD/fw"
 ls "$BUILD/fw"
 ```
 
@@ -89,10 +93,10 @@ and checks that each fits in the 1 KB instruction memory.
 Each check builds in its own new directory and prints a result line at the end.
 
 ```sh
-"$PY" -B tests/platform/run_checks.py --build-dir "$BUILD/checks-platform"
-"$PY" -B tests/fw/run_checks.py --build-dir "$BUILD/checks-fw"
-"$PY" -B tests/cpu/run_debug_checks.py --build-dir "$BUILD/checks-cpu-debug"
-"$PY" -B tests/rtl/run_checks.py --build-dir "$(mktemp -u /tmp/kalam-rtl-XXXXXX)"
+igny run tests/platform/run_checks.py --build-dir "$BUILD/checks-platform"
+igny run tests/fw/run_checks.py --build-dir "$BUILD/checks-fw"
+igny run tests/cpu/run_debug_checks.py --build-dir "$BUILD/checks-cpu-debug"
+igny run tests/rtl/run_checks.py --build-dir "$(mktemp -u /tmp/kalam-rtl-XXXXXX)"
 ```
 
 - **Platform:** the wrapper and composition checks, ending in `WRAPPER_CHECKS_PASS`. The
@@ -109,26 +113,33 @@ The GDB server and its binding to the core are built by step 5. To see a real GD
 the `counters` demo at both levels, with breakpoints, watchpoints, register reads and edits, and memory reads:
 
 ```sh
-"$PY" -B tests/debug/binding/run.py --build "$BUILD" --rsp-build "$BUILD/debug/rsp" --gdb "$RV/riscv-none-elf-gdb" --firmware "$BUILD/fw/counters.bin"
+igny run tests/debug/binding/run.py --build "$BUILD" --rsp-build "$BUILD/debug/rsp" --gdb "$HOME/Crucible/tools/riscv-none-elf-gcc/14.2.0/tool_bin/riscv-none-elf-gdb" --firmware "$BUILD/fw/counters.bin"
 ```
 
 Each scenario prints a `BINDING_..._PASS` line. Attaching your own GDB to a firmware run you
-start from the command line comes with the runner (below).
+start from the command line is not in this release yet.
 
 ## 9. Running your own firmware
 
-A command-line runner, `kalam_vp.py run <elf> --preset ut|lt`, which loads an ELF, runs it to
-`EXIT` and prints its console output, is being built and is not in this release yet.
+`vp/kalam_vp.py run <elf> --preset ut|lt` loads a firmware ELF, runs it to `EXIT` and prints its
+console output and a result line:
+
+```sh
+igny run vp/kalam_vp.py run "$BUILD/fw/counters.elf" --preset lt --build "$BUILD"
+```
+
+Its options, result line and exit codes are in [Run a program](../vp/README.md). To run your own
+`alu_adder` or `br_cmp` RTL inside the chip, see [Your core blocks inside the chip](CORE_BLOCKS.md).
 
 ## Troubleshooting
 
 | Message | Cause and fix |
 | --- | --- |
-| `KALAM_PIN_REFUSED: select CMake 4.4.5 as igny installs it` | CMake was not run from `~/Crucible/tools/cmake/4.4.5`. Use `"$CMAKE"` from step 3. |
+| `KALAM_PIN_REFUSED: select CMake 4.4.5 as igny installs it` | CMake was not run from `~/Crucible/tools/cmake/4.4.5`. Run it as `igny run cmake` with `CRUCIBLE_ENV=kalam-vp` (step 3). |
 | `KALAM_PIN_REFUSED: SDK must be ~/Crucible/tools/systemc/3.0.2/systemc` | SystemC is missing or elsewhere. Run `igny tool install systemc --version 3.0.2`. |
-| `Select the igny foundation Python with -DKALAM_PYTHON=...` | Pass `-DKALAM_PYTHON="$PY"` as in step 5. |
+| `use the managed Python 3.12.10 interpreter` | The script ran with another Python. Run `igny init`, then start it with `igny run`. |
 | `KALAM_RUNTIME_LIBRARY_REFUSED` | A different SystemC or CCI library was loaded at run time, for example through `LD_LIBRARY_PATH`. Unset it. |
-| `Kalam-SoC firmware needs GNU Make 4.4.1` | Use `"$MAKE_BIN"`, not the system `make`. |
+| `Kalam-SoC firmware needs GNU Make 4.4.1` | Run `igny run make`, not the system `make`. |
 | `firmware needs the managed riscv-none-elf-gcc 14.2.0` | Run `igny tool install riscv-none-elf-gcc --version 14.2.0`. |
 | `choose a new /tmp/kalam-rtl-* directory` | The RTL check's build directory exists already or is not under `/tmp`. Use the `mktemp -u` form above. |
 | A check stops with no output, or exit code 120 | `/tmp` is full. Free space and run it again. |

@@ -55,7 +55,18 @@ public:
           kind_(kind), services_(services) {
         ip::describe_param(abstraction, {"sim", "VP", "ut,lt", "model-only", "CPU execution view", "ut,lt; must match constructed view"});
         ip::describe_param(trace_tx, {"sim", "VP", "ut,lt", "model-only", "transaction trace", "false,true"});
+        ip::describe_param(adder_view_, {"sim", "VP", "ut,lt", "model-only",
+                                        "CPU adder implementation", "model,rtl,shadow"});
+        ip::describe_param(comparator_view_, {"sim", "VP", "ut,lt", "model-only",
+                                             "CPU branch comparator implementation", "model,rtl,shadow"});
         SC_THREAD(run);
+    }
+    // The composition owns the backends for the lifetime of this view.
+    void bind_blocks(alu_adder_rtl* adder, br_cmp_rtl* comparator) {
+        if (sc_core::sc_get_status() != sc_core::SC_ELABORATION)
+            throw std::logic_error("CPU blocks must be bound before elaboration ends");
+        adder_backend_ = adder;
+        comparator_backend_ = comparator;
     }
     void run_cycles(std::uint64_t n) {
         if (sc_core::sc_is_running() || started_ || n == 0) throw std::logic_error("CPU budget must be positive and set before simulation");
@@ -73,6 +84,7 @@ public:
     using instruction_reader = std::function<std::optional<std::uint32_t>(std::uint32_t)>;
     using exit_reader = std::function<std::uint32_t()>;
     void enable_debug_gate(instruction_reader, bool stop_on_attach = false, exit_reader = {});
+    void set_terminal_halts(bool enabled);
     std::optional<debug::arrival> at_gate() const;
     std::optional<debug::snapshot> prepare_gate();
     std::optional<debug::snapshot> release_gate();
@@ -107,6 +119,7 @@ private:
         std::optional<std::uint32_t> skip_execute_pc;
         control previous_control{};
         bool attach = false, step = false, skip_watch = false, reported_halt = false;
+        bool terminal_halts = false;
     };
     std::unique_ptr<gate_state> gate_;
     std::atomic<bool> halt_requested_{false};
@@ -126,15 +139,33 @@ private:
     rung kind_;
     execution_services& services_;
     iss core_;
+    cci::cci_param<std::string> adder_view_{"core.alu_adder.view", "model"};
+    cci::cci_param<std::string> comparator_view_{"core.br_cmp.view", "model"};
+    alu_adder_rtl* adder_backend_ = nullptr;
+    br_cmp_rtl* comparator_backend_ = nullptr;
     run_result result_;
     std::uint64_t budget_ = 0;
     bool started_ = false;
     std::ostream* trace_ = nullptr;
+    static block_view select_block(const std::string& name, const std::string& value, bool available) {
+        if (value == "model") return block_view::model;
+        if (value != "rtl" && value != "shadow")
+            throw std::invalid_argument("invalid CPU block view " + name + "=" + value);
+        if (!available) throw std::invalid_argument("CPU block view requires RTL: " + name);
+        return value == "rtl" ? block_view::rtl : block_view::shadow;
+    }
     void end_of_elaboration() override {
         adapters::require_admitted_runtime();
         const std::string expected = kind_ == rung::ut ? "ut" : "lt";
         if (abstraction.get_value() != expected) throw std::invalid_argument("CPU abstraction must match constructed " + expected + " view");
         if (budget_ == 0) throw std::invalid_argument("CPU run budget is required");
+        const auto adder = select_block(adder_view_.name(), adder_view_.get_value(), adder_backend_);
+        const auto comparator = select_block(comparator_view_.name(), comparator_view_.get_value(), comparator_backend_);
+        if (adder != block_view::model) core_.adder_ = adder_backend_;
+        if (comparator != block_view::model) core_.comparator_ = comparator_backend_;
+        core_.shadow_adder_ = adder == block_view::shadow;
+        core_.shadow_comparator_ = comparator == block_view::shadow;
+        adder_view_.lock(); comparator_view_.lock();
         abstraction.lock(); trace_tx.lock();
     }
     sc_core::sc_time edge_time(std::uint64_t edge) const {
@@ -217,6 +248,7 @@ private:
                 }();
                 if (!prepared) break;
                 const auto& planned = *prepared;
+                planned.check_shadow(cycle);
                 // Retirement is known from legal encoding/alignment, independent of load data.
                 // A transport failure aborts before observers may consume the closing edge.
                 services_.publish(cycle, planned.retires());

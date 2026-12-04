@@ -97,10 +97,10 @@ hardcoded simulation-control address.
 
 ## Checks
 
-Use the igny foundation Python and the host C++ compiler:
+Run with `igny run` and the host C++ compiler:
 
 ```sh
-python3 -B cpu/run_checks.py --cxx /usr/bin/g++
+igny run cpu/run_checks.py --cxx /usr/bin/g++
 ```
 
 The local command compiles/runs the semantic suite with AddressSanitizer and
@@ -116,7 +116,7 @@ The trace program uses test-only RAM, never substituted for missing IPs.
 ## Independent-reference gate: currently BLOCKED
 
 ```sh
-python3 -B cpu/run_checks.py --cxx /usr/bin/g++ \
+igny run cpu/run_checks.py --cxx /usr/bin/g++ \
   --riscv-tools /path/to/managed/riscv-none-elf-gcc/tool_bin
 ```
 

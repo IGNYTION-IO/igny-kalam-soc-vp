@@ -1,0 +1,14 @@
+# =============================================================================
+# Ignytion IO — DKSF-VP
+# Copyright (c) 2026 Ignytion IO. All rights reserved.
+# Author      : Soumyajeet Mandal <soumyajeet.mandal@ignytion.io>
+# File        : lt.toml
+# Created     : 2026-12-02
+# Description : Preset: every component loosely timed (LT), one-cycle quantum.
+# =============================================================================
+# Every instruction takes one 25 MHz clock and peripherals compute their busy time. With a
+# one-cycle quantum the instruction and cycle counts are exact; pin edges are not modelled.
+rung = "lt"
+
+[soc]
+quantum_cycles = 1

@@ -10,10 +10,10 @@ RTL and stand-in outputs against each other and an independent expected value.
 Two seeds must pass. A stand-in mismatch and a deliberately wrong expectation
 must fail. Sampling occurs 1 ns after the rising edge, after signal settling.
 
-Run using the managed Python, with explicit installed tool paths:
+Run with `igny run`, with explicit installed tool paths:
 
 ```sh
-python3 -B adapters/readiness/g2/run.py --systemc-root /path/to/systemc/3.0.2/systemc --verilator /path/to/verilator/5.052/tool_bin/verilator --make /path/to/make/4.4.1/tool_bin/make --cxx /usr/bin/g++ --build-dir /tmp/kalam-g2-new-build
+igny run adapters/readiness/g2/run.py --systemc-root /path/to/systemc/3.0.2/systemc --verilator /path/to/verilator/5.052/tool_bin/verilator --make /path/to/make/4.4.1/tool_bin/make --cxx /usr/bin/g++ --build-dir /tmp/kalam-g2-new-build
 ```
 
 The build directory must be new and under `/tmp`; reruns use a new directory.

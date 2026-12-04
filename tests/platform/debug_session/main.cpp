@@ -8,6 +8,8 @@
 // =============================================================================
 #include <kalam/platform/debug_session.hpp>
 #include <cci/utils/broker.h>
+#include <fstream>
+#include <functional>
 #include <iostream>
 #include <sstream>
 
@@ -20,8 +22,10 @@ void check(bool ok, const char* why) { if (!ok) throw std::runtime_error(why); }
 struct stops final : R::stop_sink {
     std::vector<R::stop_record> records;
     bool refuse_terminal = false;
+    std::function<void()> on_stop;
     void stopped(const R::stop_record& record) override {
         records.push_back(record);
+        if (on_stop) on_stop();
         if (refuse_terminal && record.terminal) throw std::runtime_error("stop callback failed");
     }
 };
@@ -32,10 +36,255 @@ void refused(F&& f) {
     throw std::runtime_error("session should have refused operation");
 }
 
+void plain_firmware(kalam::cpu::rung rung, const std::string& demo, const char* filename) {
+    check(demo == "blink" || demo == "counters", "unknown firmware demo");
+    std::ifstream image(filename, std::ios::binary);
+    check(bool(image), "open firmware image");
+    std::vector<P::image_word> words;
+    for (std::uint32_t address = 0;; address += 4) {
+        unsigned char bytes[4];
+        image.read(reinterpret_cast<char*>(bytes), sizeof bytes);
+        if (image.gcount() == 0 && image.eof() && !image.bad()) break;
+        check(image.gcount() == 4, "read a complete firmware word");
+        std::uint32_t value = 0;
+        for (unsigned i = 0; i < 4; ++i) value |= std::uint32_t(bytes[i]) << (8 * i);
+        words.push_back({address, value});
+    }
+    auto broker = cci::cci_get_global_broker(cci::cci_originator("plain run"));
+    broker.set_preset_cci_value("soc.quantum_cycles", cci::cci_value(1u));
+    broker.set_preset_cci_value("soc.cpu0.abstraction", cci::cci_value(rung == kalam::cpu::rung::ut ? "ut" : "lt"));
+    constexpr std::uint64_t budget = 100000;
+    std::ostringstream output;
+    stops sink;
+    auto session = P::debug_session::make({rung, budget, false, {}}, output);
+    session->stage_imem(std::move(words));
+    for (std::uint64_t i = 0; i <= budget; ++i) {
+        session->advance(sink);
+        const auto result = session->report();
+        if (result.phase == session_phase::running) {
+            check(!result.stop && !result.cpu, "running firmware has no parked state");
+            continue;
+        }
+        if (result.phase != session_phase::finished || result.completion != session_completion::exited)
+            throw std::runtime_error("plain firmware did not reach EXIT: " + result.detail);
+        check(!result.endpoint && result.stop && result.stop->exit_value == 0 && result.cpu &&
+              result.cpu->retired > 0 && result.cpu->cycles == result.cpu->retired + 5 &&
+              result.cpu->cycles < budget && sink.records.size() == 1,
+              "plain firmware must publish only zero EXIT and the whole-run counts");
+        const auto console = output.str();
+        if (demo == "blink") {
+            check(console.empty() && result.cpu->retired > 8000, "blink delay must finish without PUTC");
+        } else {
+            const auto hex = [](const std::string& value) {
+                return value.find_first_not_of("0123456789abcdef") == std::string::npos;
+            };
+            check(console.size() == 38 && console.substr(0, 2) == "C=" &&
+                  console.substr(18, 3) == "\nI=" && console.back() == '\n' &&
+                  hex(console.substr(2, 16)) && hex(console.substr(21, 16)),
+                  "counters must emit both complete PUTC lines");
+        }
+        std::cout << console << "PLAIN_RUN_PASS " << demo << " cycles=" << result.cpu->cycles
+                  << " instret=" << result.cpu->retired << '\n';
+        return;
+    }
+    throw std::runtime_error("plain firmware exceeded the driver bound");
+}
+
+struct test_adder final : kalam::cpu::alu_adder_rtl {
+    bool wrong = false;
+    unsigned calls = 0;
+    std::uint32_t sum(std::uint32_t a, std::uint32_t b, bool sub) override {
+        ++calls;
+        const auto model = sub ? a - b : a + b;
+        return wrong && a == 0 && b == 65 && !sub ? model ^ 1u : model;
+    }
+};
+
+struct test_comparator final : kalam::cpu::br_cmp_rtl {
+    bool wrong = false;
+    unsigned calls = 0;
+    bool taken(std::uint32_t a, std::uint32_t b, std::uint32_t op) override {
+        ++calls;
+        check(op <= 1, "fixture unexpectedly executed another branch operation");
+        return op == 0 ? a == b : wrong || a != b;
+    }
+};
+
+void blocks(kalam::cpu::rung rung, const std::string& mode) {
+    test_adder adder;
+    test_comparator comparator;
+    adder.wrong = mode == "rtl_adder" || mode == "shadow_adder";
+    comparator.wrong = mode == "rtl_comparator" || mode == "shadow_comparator";
+    const bool missing = mode == "missing";
+    const bool bad_shadow = mode == "shadow_adder" || mode == "shadow_comparator";
+    const std::string selection = missing ? "rtl" : mode.substr(0, mode.find('_'));
+    check(selection == "model" || selection == "rtl" || selection == "shadow", "invalid block test");
+    auto broker = cci::cci_get_global_broker(cci::cci_originator("block test"));
+    broker.set_preset_cci_value("soc.cpu0.core.alu_adder.view", cci::cci_value(selection));
+    broker.set_preset_cci_value("soc.cpu0.core.br_cmp.view", cci::cci_value(selection));
+    std::ostringstream output;
+    stops sink;
+    auto session = P::debug_session::make({rung, 20, bad_shadow, {}}, output);
+    if (mode == "model") {
+        for (const char* name : {"soc.cpu0.core.alu_adder.view", "soc.cpu0.core.br_cmp.view"}) {
+            const auto metadata = broker.get_param_handle(name).get_metadata();
+            for (const char* key : {"class", "spec_ref", "rungs", "rtl", "soc_effect", "allowed"})
+                check(metadata.has_entry(key), (std::string(name) + " metadata missing " + key).c_str());
+            const auto allowed = metadata.at("allowed").get_list();
+            check(allowed.size() > 0 && allowed[0].to_json() == "\"model,rtl,shadow\"",
+                  (std::string(name) + " must describe all three block views").c_str());
+        }
+    }
+    session->bind_blocks(missing ? nullptr : &adder, &comparator);
+    // LUI simctl base, ADDI 'A', unequal branch to PUTC, ADDI +1,
+    // PUTC and EXIT. A reversed branch skips the second ADDI.
+    session->stage_imem({{0, 0x200011b7}, {4, 0x04100093}, {8, 0x00109463},
+                         {12, 0x00108093}, {16, 0xf011a023}, {20, 0xf001a223}});
+    auto drive = [&] {
+        for (unsigned i = 0; i != 21; ++i) {
+            session->advance(sink);
+            auto result = session->report();
+            if (result.phase != session_phase::running) return result;
+        }
+        throw std::runtime_error("block test exceeded driver bound");
+    };
+    if (bad_shadow) {
+        const auto paused = drive();
+        check(paused.phase == session_phase::parked && paused.stop &&
+              paused.stop->reason == R::stop_kind::attach && paused.detail.empty(),
+              "attach must park before any mismatch is reported");
+        check(adder.calls == 0 && comparator.calls == 0, "boot must not evaluate blocks");
+        const auto resumed = session->target().resume(paused.stop->state, {{1, R::run_kind::continue_run, {}}});
+        check(std::holds_alternative<R::accepted>(resumed), "resume block test");
+    }
+    const auto result = drive();
+    check(result.phase == session_phase::finished, "block test must terminate");
+    if (missing) {
+        check(result.completion == session_completion::failed && !result.stop && !result.cpu &&
+              result.detail.find("CPU block view requires RTL") != std::string::npos,
+              "unbuilt RTL must be a configuration refusal");
+    } else if (bad_shadow) {
+        const std::string expected = adder.wrong
+            ? "SHADOW_MISMATCH alu_adder.sum_o rtl=0x40 model=0x41 at cycle 6, pc=0x00000004"
+            : "SHADOW_MISMATCH br_cmp.taken_o rtl=0x1 model=0x0 at cycle 7, pc=0x00000008";
+        check(result.completion == session_completion::failed && result.detail == expected &&
+              result.cpu && result.cpu->retired == (adder.wrong ? 1u : 2u) &&
+              output.str().empty() && sink.records.size() == 2,
+              "shadow must report only the first mismatch and leave its instruction unretired");
+    } else {
+        const auto expected = adder.wrong || comparator.wrong ? "A" : "B";
+        check(result.completion == session_completion::exited && result.stop &&
+              result.stop->exit_value == 0 && output.str() == expected,
+              "program must use the selected block outputs");
+        const unsigned expected_calls = selection == "model" ? 0u : comparator.wrong ? 5u : 6u;
+        check(adder.calls == expected_calls && comparator.calls == expected_calls,
+              "blocks must see only executed instructions and match the selected view");
+    }
+    std::cout << "BLOCKS_PASS " << mode << '\n';
+}
+
+void halt_report(kalam::cpu::rung rung, const std::string& source) {
+    using kalam::cpu::halt_reason;
+    struct halt_case {
+        const char* name;
+        std::uint32_t instruction;
+        halt_reason cause;
+    };
+    const halt_case cases[] = {
+        {"ecall", 0x00000073, halt_reason::ecall},
+        {"ebreak", 0x00100073, halt_reason::ebreak},
+        {"illegal", 0xffffffff, halt_reason::illegal},
+        {"misaligned_load", 0x00202083, halt_reason::misaligned_load},
+        {"misaligned_store", 0x00002123, halt_reason::misaligned_store},
+        {"misaligned_target", 0x0020006f, halt_reason::misaligned_target},
+    };
+    const bool attach = source == "attach";
+    const bool endpoint = source == "endpoint";
+    const bool target = source == "target";
+    const bool budget_edge = source == "budget_edge";
+    const bool debugging = attach || endpoint || target;
+    const halt_case* selected = nullptr;
+    for (const auto& c : cases)
+        if (source == c.name || ((debugging || budget_edge) && c.cause == halt_reason::ebreak)) selected = &c;
+    check(selected, "unknown halt case");
+
+    P::debug_session_plan plan{rung, budget_edge ? 7u : 12u, attach, {}};
+    if (endpoint) plan.endpoint = P::debug_endpoint{"127.0.0.1", 12345};
+    std::ostringstream output;
+    stops sink;
+    auto session = P::debug_session::make(plan, output);
+    session->stage_imem({{0, 0x00000013}, {4, selected->instruction}});
+    const auto drive = [&] {
+        for (unsigned i = 0; i < 13; ++i) {
+            session->advance(sink);
+            const auto report = session->report();
+            if (report.phase != session_phase::running) return report;
+        }
+        throw std::runtime_error("halt test exceeded driver bound");
+    };
+    const auto resume = [&](R::target& debugger, const P::debug_session_report& report) {
+        check(report.stop.has_value(), "expected a resumable stop");
+        const auto resumed = debugger.resume(report.stop->state, {{1, R::run_kind::continue_run, {}}});
+        check(std::holds_alternative<R::accepted>(resumed), "debugger must be able to resume");
+    };
+    if (attach) {
+        const auto parked = drive();
+        check(parked.stop && parked.stop->reason == R::stop_kind::attach, "expected attach stop");
+        resume(session->target(), parked);
+    }
+    if (target) {
+        session->advance(sink);
+        check(session->report().phase == session_phase::running, "acquire debugger after first advance");
+        (void)session->target();
+    }
+    const auto result = drive();
+    check(result.stop && result.stop->reason == R::stop_kind::target_halt &&
+          !result.stop->exit_value && result.stop->target_code == selected->name &&
+          result.cpu && result.cpu->registers && result.cpu->registers->pc == 4 &&
+          result.cpu->cause == selected->cause && result.cpu->retired == 1,
+          "halt must report the settled faulting instruction");
+
+    if (debugging) {
+        check(result.phase == session_phase::parked && !result.stop->terminal &&
+              !result.cpu->terminal && !result.halt &&
+              result.completion == session_completion::pending, "debugger halt must park");
+        resume(session->target(), result);
+        const auto done = drive();
+        check(done.completion == session_completion::budget, "debugger can resume a halted epoch");
+    } else {
+        check(result.phase == session_phase::finished && result.stop->terminal &&
+              result.cpu->terminal && result.completion == session_completion::halted,
+              "plain CPU halt must finish with a terminal stop");
+        check(result.halt && result.halt->cause == selected->cause && result.halt->pc == 4 &&
+              result.halt->instret == 1 && result.halt->cycle == 7 && result.cpu->cycles == 7 &&
+              result.detail.empty(), "typed halt fields must describe the faulting instruction at edge 7");
+        check(sink.records.size() == 1 && sink.records.front().terminal &&
+              sink.records.front().reason == R::stop_kind::target_halt,
+              "publish exactly one terminal halt");
+        refused([&] { session->advance(sink); });
+    }
+}
+
 int sc_main(int argc, char** argv) try {
-    check(argc == 2, "provide a test case");
+    check(argc >= 2 && argc <= 4, "provide a test case or a rung and workload");
     const std::string test = argv[1];
     cci::cci_register_broker(new cci_utils::broker("platform session test"));
+    if (argc == 4 && test == "halt") {
+        const std::string rung = argv[2];
+        check(rung == "ut" || rung == "lt", "invalid halt test rung");
+        halt_report(rung == "ut" ? kalam::cpu::rung::ut : kalam::cpu::rung::lt, argv[3]);
+        return 0;
+    }
+    if (argc == 3) {
+        check(test == "ut" || test == "lt", "invalid block test rung");
+        blocks(test == "ut" ? kalam::cpu::rung::ut : kalam::cpu::rung::lt, argv[2]);
+        return 0;
+    }
+    if (argc == 4) {
+        check(test == "ut" || test == "lt", "invalid firmware rung");
+        plain_firmware(test == "ut" ? kalam::cpu::rung::ut : kalam::cpu::rung::lt, argv[2], argv[3]);
+        return 0;
+    }
     std::ostringstream output;
     stops sink;
     if (test == "quantum") {
@@ -50,6 +299,8 @@ int sc_main(int argc, char** argv) try {
         throw std::runtime_error("debug session unexpectedly accepted quantum 16");
     }
     refused([&] { P::debug_session::make({kalam::cpu::rung::ut, 0, true, {}}, output); });
+    for (const auto& endpoint : {P::debug_endpoint{"", 12345}, P::debug_endpoint{"127.0.0.1", 0}})
+        refused([&] { P::debug_session::make({kalam::cpu::rung::ut, 10, true, endpoint}, output); });
     const bool exit = test == "ut" || test == "lt" || test == "sink_failure";
     const bool attach = test != "budget";
     auto session = P::debug_session::make(
@@ -65,8 +316,9 @@ int sc_main(int argc, char** argv) try {
     // LUI simctl page, LUI x2 high EXIT value, ADDI low bits, SW EXIT.
     if (exit) session->stage_imem({{0, 0x200010b7}, {4, 0x80000137},
                                   {8, 0x1ab10113}, {12, 0xf020a223}});
-    else session->stage_imem({{0, test == "failure" ? 0x200002b7u : 0x0000006fu},
-                              {4, 0x3002a303}});
+    else if (test == "budget")
+        session->stage_imem({{0, 0x200010b7}, {4, 0x04100113}, {8, 0xf020a023}, {12, 0x0000006f}});
+    else session->stage_imem({{0, 0x200002b7}, {4, 0x3002a303}});
     refused([&] { session->stage_imem({{0, 0x13}}); });
     check(session->report().phase == session_phase::staged, "staging has its own phase");
     auto drive = [&] {
@@ -74,10 +326,25 @@ int sc_main(int argc, char** argv) try {
             session->advance(sink);
             const auto report = session->report();
             if (report.phase != session_phase::running) return report;
+            check(!report.stop && !report.cpu, "running report must clear the previous stop");
         }
         throw std::runtime_error("no stop within the cycle budget");
     };
     if (attach) {
+        if (test == "ut" || test == "lt") {
+            bool owner_checks_pass = false;
+            std::thread other([&] {
+                try {
+                    refused([&] { session->report(); });
+                    refused([&] { session->advance(sink); });
+                    owner_checks_pass = true;
+                } catch (const std::exception&) {
+                }
+            });
+            other.join();
+            check(owner_checks_pass, "foreign-thread operations were not refused");
+            sink.on_stop = [&] { refused([&] { session->advance(sink); }); };
+        }
         auto paused = drive();
         check(paused.phase == session_phase::parked && paused.stop &&
               paused.stop->reason == R::stop_kind::attach && paused.cpu->cycles == 5 &&
@@ -88,6 +355,17 @@ int sc_main(int argc, char** argv) try {
               "parked polling cannot duplicate a stop or advance time");
         const auto resumed = session->target().resume(paused.stop->state, {{1, R::run_kind::continue_run, {}}});
         check(std::holds_alternative<R::accepted>(resumed), "target did not accept resume");
+    }
+    if (test == "kernel_failure") {
+        sc_core::sc_stop();
+        session->advance(sink);
+        const auto done = session->report();
+        check(done.phase == session_phase::finished && done.completion == session_completion::failed &&
+              !done.stop && !done.cpu && !done.detail.empty() && sink.records.size() == 1,
+              "kernel failure must clear the old stop, report a diagnostic and emit no new stop");
+        refused([&] { session->advance(sink); });
+        std::cout << "DEBUG_SESSION_PASS " << test << '\n';
+        return 0;
     }
     if (test == "sink_failure") {
         sink.refuse_terminal = true;
@@ -111,7 +389,8 @@ int sc_main(int argc, char** argv) try {
               "real full-width EXIT and final retirement are reported");
     } else if (test == "budget") {
         check(done.completion == session_completion::budget && !done.stop->exit_value &&
-              done.cpu->cycles == 10 && done.cpu->retired == 5, "budget is preserved and has no EXIT code");
+              done.cpu->cycles == 10 && done.cpu->retired == 5 && output.str() == "A",
+              "budget is preserved with committed PUTC and no EXIT code");
     } else {
         check(done.completion == session_completion::failed && !done.stop->exit_value &&
               done.cpu->cycles == 6 && done.cpu->registers->pc == 4 &&

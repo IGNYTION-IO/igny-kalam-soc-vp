@@ -53,5 +53,5 @@ compiles and tests the isolated faults. Use the managed interpreter and
 a scratch build directory:
 
 ```sh
-python3 -B tests/cpu/run_debug_checks.py --build-dir /tmp/kalam-debug-checks
+igny run tests/cpu/run_debug_checks.py --build-dir /tmp/kalam-debug-checks
 ```

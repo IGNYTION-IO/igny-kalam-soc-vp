@@ -7,6 +7,7 @@
 // Description : RV32I instruction-set core: architectural state, issue and retirement.
 // =============================================================================
 #pragma once
+#include <kalam/cpu/blocks.hpp>
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -37,6 +38,7 @@ class view;
 class iss;
 class issue {
     friend class iss;
+    friend class view;
     const iss* owner_ = nullptr;
     std::uint64_t generation_ = 0;
     control control_{};
@@ -45,6 +47,12 @@ class issue {
     bool idle_ = true, load_signed_ = false;
     memory_request memory_{};
     halt_reason halt_ = halt_reason::none;
+    struct difference {
+        const char* port;
+        std::uint32_t rtl, model;
+    };
+    std::optional<difference> difference_;
+    void check_shadow(std::uint64_t cycle) const;
 public:
     const memory_request& memory() const { return memory_; }
     std::uint32_t pc() const { return pc_; }
@@ -73,6 +81,9 @@ class iss {
     friend class view;
     architectural_state state_{};
     std::uint64_t generation_ = 0;
+    alu_adder_rtl* adder_ = nullptr;
+    br_cmp_rtl* comparator_ = nullptr;
+    bool shadow_adder_ = false, shadow_comparator_ = false;
     void validate(const issue&) const;
     void debug_replace(const std::array<std::uint32_t, 32>& x, std::uint32_t pc);
     void invalidate_issues() { ++generation_; }

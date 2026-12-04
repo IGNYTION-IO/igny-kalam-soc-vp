@@ -1,0 +1,41 @@
+# =============================================================================
+# Ignytion IO — DKSF-VP
+# Copyright (c) 2026 Ignytion IO. All rights reserved.
+# Author      : Soumyajeet Mandal <soumyajeet.mandal@ignytion.io>
+# File        : CMakeLists.txt
+# Created     : 2026-12-03
+# Description : Build and lint targets for Verilated CPU blocks.
+# =============================================================================
+add_library(kalam_rtl_core_blocks INTERFACE)
+target_include_directories(kalam_rtl_core_blocks INTERFACE
+  "${CMAKE_CURRENT_SOURCE_DIR}/../adapters/verilator/include" "${CMAKE_CURRENT_SOURCE_DIR}/../cpu/include")
+set(_kalam_rtl_package "${CMAKE_CURRENT_SOURCE_DIR}/pkg/rv32i_pkg.sv")
+set(_kalam_rtl_waivers "${CMAKE_CURRENT_BINARY_DIR}/core_block_lint.vlt")
+
+# The common package defines constants used by other blocks. Warnings in the
+# block and in any student-provided sources remain fatal.
+file(CONFIGURE OUTPUT "${_kalam_rtl_waivers}" CONTENT [=[
+`verilator_config
+lint_off -rule UNUSEDPARAM -file "@_kalam_rtl_package@"
+]=] @ONLY)
+
+foreach(_block alu_adder br_cmp)
+  set(KALAM_RTL_SRC_${_block} "${CMAKE_CURRENT_SOURCE_DIR}/core/${_block}.sv"
+    CACHE STRING "Ordered SystemVerilog sources for ${_block}; empty omits the block")
+  if(NOT "${KALAM_RTL_SRC_${_block}}" STREQUAL "")
+    kalam_add_combinational_rtl(kalam_rtl_${_block} "${_block}"
+      "${_kalam_rtl_waivers}" "${_kalam_rtl_package}" ${KALAM_RTL_SRC_${_block}})
+    string(TOUPPER "${_block}" _block_upper)
+    target_compile_definitions(kalam_rtl_${_block} INTERFACE "KALAM_HAS_RTL_${_block_upper}=1")
+    target_link_libraries(kalam_rtl_core_blocks INTERFACE kalam_rtl_${_block})
+  endif()
+endforeach()
+
+if(TARGET kalam_rtl_alu_adder AND TARGET kalam_rtl_br_cmp)
+  add_executable(kalam_rtl_core_blocks_test
+    "${CMAKE_CURRENT_SOURCE_DIR}/../tests/rtl/core_blocks/main.cpp")
+  target_link_libraries(kalam_rtl_core_blocks_test PRIVATE kalam_rtl_core_blocks)
+  target_compile_options(kalam_rtl_core_blocks_test PRIVATE -Wall -Wextra -Werror)
+  add_test(NAME rtl_core_blocks COMMAND kalam_rtl_core_blocks_test)
+  set_tests_properties(rtl_core_blocks PROPERTIES LABELS rtl-core-blocks)
+endif()

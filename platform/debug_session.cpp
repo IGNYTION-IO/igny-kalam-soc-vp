@@ -20,6 +20,7 @@ struct debug_session::implementation {
 
     implementation(const debug_session_plan& plan, std::ostream& output)
         : soc("soc", plan.abstraction, output), binding(soc, plan.stop_on_attach) {
+        soc.cpu0.set_terminal_halts(!plan.stop_on_attach && !plan.endpoint);
         soc.cpu0.run_cycles(plan.cycle_budget);
     }
 };
@@ -58,7 +59,13 @@ void debug_session::stage_imem(std::vector<image_word> words) {
 
 rsp::target& debug_session::target() {
     require_owner();
+    impl_->soc.cpu0.set_terminal_halts(false);
     return impl_->binding;
+}
+
+void debug_session::bind_blocks(cpu::alu_adder_rtl* adder, cpu::br_cmp_rtl* comparator) {
+    require_owner();
+    impl_->soc.cpu0.bind_blocks(adder, comparator);
 }
 
 debug_session_report debug_session::report() const {
@@ -97,6 +104,13 @@ void debug_session::advance(rsp::stop_sink& sink) {
                 break;
             case rsp::stop_kind::budget:
                 report_.completion = session_completion::budget;
+                break;
+            case rsp::stop_kind::target_halt:
+                if (!cpu_stop.registers || !cpu_stop.halted || cpu_stop.cause == cpu::halt_reason::none)
+                    throw std::logic_error("CPU halt lacks a settled halt snapshot");
+                report_.halt = session_halt{cpu_stop.cause, cpu_stop.registers->pc,
+                                            cpu_stop.retired, cpu_stop.cycles};
+                report_.completion = session_completion::halted;
                 break;
             default:
                 report_.completion = session_completion::failed;

@@ -29,6 +29,10 @@ inline view::gate_state& view::host_gate() const {
     return *gate_;
 }
 
+inline void view::set_terminal_halts(bool enabled) {
+    host_gate().terminal_halts = enabled;
+}
+
 inline void view::require_quiescent() {
     if (sc_core::sc_pending_activity_at_current_time())
         throw debug::error(debug::error_kind::busy, "drain current-time SystemC activity before using the debug gate");
@@ -228,7 +232,9 @@ inline std::optional<debug::snapshot> view::prepare_gate() {
     if (g.phase == gate_phase::terminal) {
         if (g.stop) return g.stop;
         const auto reason = !result_.error.empty() ? debug::stop_reason::failure :
-                            result_.stopped ? debug::stop_reason::exit : debug::stop_reason::budget;
+                            result_.stopped ? debug::stop_reason::exit :
+                            g.terminal_halts && g.settled.halted ? debug::stop_reason::target_halt :
+                            debug::stop_reason::budget;
         return make_stop(g, reason, {}, true);
     }
     if (g.phase == gate_phase::stopped) return g.stop;
@@ -253,7 +259,8 @@ inline std::optional<debug::snapshot> view::prepare_gate() {
     const bool executable = state.initialized && ctrl.reset_n && !ctrl.boot_hold;
     if (state.halted && !g.reported_halt) {
         g.reported_halt = true;
-        return make_stop(g, debug::stop_reason::target_halt);
+        if (g.terminal_halts) g.phase = gate_phase::terminal;
+        return make_stop(g, debug::stop_reason::target_halt, {}, g.terminal_halts);
     }
     if (executable && g.attach) {
         g.attach = false;
@@ -271,7 +278,7 @@ inline std::optional<debug::snapshot> view::prepare_gate() {
                 return make_stop(g, debug::stop_reason::execute, state.pc);
     }
     form_preview(g, ctrl);
-    if (!g.skip_watch && !g.pending->unreadable) {
+    if (!g.skip_watch && !g.pending->unreadable && !g.pending->planned.difference_) {
         if (const auto match = watch_match(g.points, g.pending->planned.memory()))
             return make_stop(g, match->first, match->second);
     }

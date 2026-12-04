@@ -1,0 +1,11 @@
+# =============================================================================
+# Ignytion IO — DKSF-VP
+# Copyright (c) 2026 Ignytion IO. All rights reserved.
+# Author      : Soumyajeet Mandal <soumyajeet.mandal@ignytion.io>
+# File        : ut.toml
+# Created     : 2026-12-02
+# Description : Preset: every component untimed (UT).
+# =============================================================================
+# The CPU runs instructions one after another with no time; registers and firmware results are
+# exact, but durations are not modelled, so a peripheral never reads as busy.
+rung = "ut"

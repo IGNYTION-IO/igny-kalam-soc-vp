@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 # =============================================================================
 # Ignytion IO — DKSF-VP
 # Copyright (c) 2026 Ignytion IO. All rights reserved.

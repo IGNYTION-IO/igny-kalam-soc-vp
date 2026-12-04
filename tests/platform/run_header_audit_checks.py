@@ -37,16 +37,25 @@ def source_pins():
             not any(part in ('.git', '__pycache__', 'exchanges') for part in p.relative_to(ROOT).parts)}
 
 
-def expected_sources(entries):
+def session_available():
+    return all((ROOT / 'debug' / child / 'CMakeLists.txt').is_file() for child in ('rsp', 'kalam'))
+
+
+def runner_available():
+    """The runner's simulator is built only on the session, like the session's own test."""
+    return session_available() and (ROOT / 'vp' / 'CMakeLists.txt').is_file()
+
+
+def expected_sources():
     session = 'tests/platform/debug_session/main.cpp'
-    paths = {Path(e['file']).resolve() for e in entries}
-    return SOURCES + ((session,) if ROOT / session in paths else ())
+    runner = 'vp/main.cpp'
+    return SOURCES + ((session,) if session_available() else ()) + ((runner,) if runner_available() else ())
 
 
 def overlap_check(build):
     """Pause at the real auditor's entry, after all expected projections were written."""
     entries = json.loads((build / 'compile_commands.json').read_text())
-    chosen = [[e for e in entries if Path(e['file']).resolve() == ROOT / source] for source in expected_sources(entries)]
+    chosen = [[e for e in entries if Path(e['file']).resolve() == ROOT / source] for source in expected_sources()]
     assert all(len(group) == 1 for group in chosen), 'expected exactly one command per native consumer'
     with tempfile.TemporaryDirectory(prefix='kalam-audit-overlap-') as tmp:
         scratch = Path(tmp)
@@ -96,7 +105,7 @@ def audit(build, sdk):
 def projection_checks(build):
     entries = json.loads((build / 'compile_commands.json').read_text())
     expected = {str(ROOT / source): next(e for e in entries if Path(e['file']).resolve() == ROOT / source)
-                for source in expected_sources(entries)}
+                for source in expected_sources()}
     reports = list((build / 'consumer-header-audits').rglob('header-audit.json'))
     assert len(reports) == len(expected), 'NATIVE_AUDIT_REPORT_SET_REFUSED'
     found = {}
@@ -137,6 +146,19 @@ def test_inventory(build):
     names = {test['name'] for test in inventory}
     assert len(names) == len(inventory), 'duplicate tests in root CTest inventory'
     assert 'cpu_debug' in names, 'required CPU debug test is missing'
+    if session_available():
+        required = {'platform_debug_session_' + case for case in
+                    ('ut', 'lt', 'budget', 'failure', 'quantum', 'sink_failure', 'kernel_failure')}
+        block_modes = ('model', 'rtl', 'shadow', 'rtl_adder', 'rtl_comparator',
+                       'shadow_adder', 'shadow_comparator', 'missing')
+        required.update(f'platform_debug_session_blocks_{rung}_{mode}'
+                        for rung in ('ut', 'lt') for mode in block_modes)
+        halt_cases = ('ecall', 'ebreak', 'illegal', 'misaligned_load', 'misaligned_store',
+                      'misaligned_target', 'attach', 'endpoint', 'target', 'budget_edge')
+        required.update(f'platform_debug_session_halt_{rung}_{case}'
+                        for rung in ('ut', 'lt') for case in halt_cases)
+        missing = required - names
+        assert not missing, f'required platform debug session tests are missing: {sorted(missing)}'
     return names
 
 

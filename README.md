@@ -5,13 +5,15 @@ students of Dr. Kalam Silicon Forge (DKSF) design from specification to layout. 
 built by Ignytion IO together with DKSF, and follows the Kalam-SoC Specification v1.2.
 
 The prototype runs the same firmware binary that runs on the chip's RTL. Each block can be
-modelled at more than one level of detail, and a student's own RTL block can later be swapped in
-through Verilator.
+modelled at more than one level of detail, and a student's own RTL block can be swapped in through
+Verilator: today the core's adder and branch comparator, with more core blocks to follow.
 
 ## Getting started
 
 Follow the [setup guide](docs/GETTING_STARTED.md) to install the tools with the `igny` CLI,
-clone the repository, build and test the prototype, and try the firmware demos.
+clone the repository, build and test the prototype, and try the firmware demos. To run firmware
+with your own adder or branch comparator, continue with
+[Your core blocks inside the chip](docs/CORE_BLOCKS.md).
 
 ## Project poster
 
@@ -44,12 +46,14 @@ clone the repository, build and test the prototype, and try the firmware demos.
 | GDB debugging | A GDB remote-protocol server bound to the core: breakpoints, watchpoints (including peripheral addresses), single-step, register reads and writes, and memory reads, at UT and LT |
 | Register map | Generated from the specification: C++ register banks, the firmware header `fw/kalam.h` and SystemVerilog constants |
 | Firmware | Start-up code, linker layout, and the `blink` and `counters` demos |
+| Running firmware | `vp/kalam_vp.py run <elf> --preset ut\|lt` runs an ELF to its end and prints the console output and a result line: PASS, FAIL, BUDGET, SHADOW, HALT (the CPU stopped on an illegal instruction, ECALL/EBREAK or a misaligned access) or ERROR, each with its own exit code |
+| Your core blocks | The core's adder (`alu_adder`, part of the ALU) and branch comparator (`br_cmp`) can each run as the C++ model, as your own SystemVerilog compiled by Verilator, or as both side by side (shadow), which stops at the first instruction where they disagree. At UT and LT. Reference RTL and student wrappers are included ([guide](docs/CORE_BLOCKS.md)) |
 | RTL level | Verilator build, CCI-selectable wrappers and a KSB pin adapter, proven on probe modules |
 
-**Not there yet:** a command-line runner that loads and runs a firmware ELF (`kalam_vp.py run`);
-the SPI slave and SPI boot; the cycle-exact level; the core's blocks in RTL; the temperature
-sensor, EEPROM and I/O-expander board devices; the on-screen panel. Until the runner lands,
-firmware runs inside the test suites, and `ctest` is the way to see the prototype work.
+**Not there yet:** the other core blocks as your own RTL (the whole ALU and the immediate
+generator come next, then the program counter and the register file); attaching GDB to a run
+started from the command line; the SPI slave and SPI boot; the cycle-exact level; the temperature
+sensor, EEPROM and I/O-expander board devices; the on-screen panel.
 
 ## Repository map
 
@@ -61,9 +65,10 @@ firmware runs inside the test suites, and `ctest` is the way to see the prototyp
 | `devices/` | Board devices: SPI loopback, I2C register device |
 | `platform/` | The chip composition and its run and debug sessions ([README](platform/README.md), [interfaces](platform/INTERFACES.md)) |
 | `debug/` | The GDB remote-protocol server and its binding to the core ([interfaces](debug/INTERFACES.md), [server](debug/rsp/README.md)) |
-| `adapters/` | Verilator wrappers, the KSB pin adapter and tool-readiness probes |
+| `adapters/` | Verilator wrappers and core-block adapters, the KSB pin adapter and tool-readiness probes |
 | `fw/` | Firmware start-up, linker script and demos |
-| `rtl/` | Generated SystemVerilog register constants |
+| `vp/`, `configs/` | The firmware runner, `kalam_vp.py` ([README](vp/README.md)), and its `ut` and `lt` presets |
+| `rtl/` | Generated SystemVerilog register constants; the reference core blocks and student wrappers from DKSF's Kalam-SoC kit ([README](rtl/core/README.md)) |
 | `cmake/` | Tool pinning for SystemC and Verilator |
 | `tests/` | Unit, integration, mutation and RTL checks |
 

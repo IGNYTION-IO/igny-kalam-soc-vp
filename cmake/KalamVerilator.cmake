@@ -95,3 +95,29 @@ function(kalam_add_rtl_wrapper target description)
       --source "${_out}/main.cpp" VERBATIM)
   add_dependencies(${target} ${target}_headers)
 endfunction()
+
+# CPU datapath adapters use native combinational evaluation with no kernel.
+function(kalam_add_combinational_rtl target block waivers package)
+  set(_sources)
+  foreach(_source IN LISTS ARGN)
+    cmake_path(ABSOLUTE_PATH _source BASE_DIRECTORY "${CMAKE_SOURCE_DIR}" NORMALIZE)
+    list(APPEND _sources "${_source}")
+  endforeach()
+  set(_adapter "${_KALAM_RTL_ROOT}/adapters/verilator/${block}.cpp")
+  set(_flags -Wall --no-timing)
+  add_library(${target} STATIC "${_adapter}")
+  target_compile_features(${target} PUBLIC cxx_std_17)
+  target_include_directories(${target} PUBLIC
+    "${_KALAM_RTL_ROOT}/adapters/verilator/include" "${_KALAM_RTL_ROOT}/cpu/include")
+  target_include_directories(${target} SYSTEM PRIVATE
+    "${VERILATOR_ROOT}/include" "${VERILATOR_ROOT}/include/vltstd")
+  set_source_files_properties("${_adapter}" PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror")
+
+  set(OBJCACHE_ENABLED OFF)
+  verilate(${target} TOP_MODULE "${block}" PREFIX "V_kalam_${block}" THREADS 1
+    SOURCES "${waivers}" "${package}" ${_sources} VERILATOR_ARGS ${_flags})
+  add_custom_target(${target}_lint
+    COMMAND "${KALAM_VERILATOR}" --lint-only ${_flags} --top-module "${block}"
+      "${waivers}" "${package}" ${_sources}
+    VERBATIM)
+endfunction()

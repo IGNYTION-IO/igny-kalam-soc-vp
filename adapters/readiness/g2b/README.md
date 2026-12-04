@@ -22,10 +22,10 @@ Sampling the captured flop after delta settling cannot repair an incorrect
 value captured at the edge. No nanosecond wait, extra bus cycle or hand-called
 Verilator evaluation makes the return path converge.
 
-Run with managed Python and explicit installed paths:
+Run with `igny run` and explicit installed paths:
 
 ```sh
-python3 -B adapters/readiness/g2b/run.py --systemc-root /path/to/Crucible/tools/systemc/3.0.2/systemc --verilator /path/to/Crucible/tools/verilator/5.052/tool_bin/verilator --make /path/to/Crucible/tools/make/4.4.1/tool_bin/make --cxx /usr/bin/g++ --build-dir /tmp/kalam-g2b-new-build
+igny run adapters/readiness/g2b/run.py --systemc-root /path/to/Crucible/tools/systemc/3.0.2/systemc --verilator /path/to/Crucible/tools/verilator/5.052/tool_bin/verilator --make /path/to/Crucible/tools/make/4.4.1/tool_bin/make --cxx /usr/bin/g++ --build-dir /tmp/kalam-g2b-new-build
 ```
 
 The build directory must be new and under `/tmp`. Selected tools/SDK must

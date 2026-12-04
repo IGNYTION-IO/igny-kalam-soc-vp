@@ -73,17 +73,17 @@ This register contract does not cover the reference RTL kit or establish referen
 acceptance. No student-port compatibility, ISA acceptance against supplied tests or SV model
 view is claimed.
 
-Run from the repository root with the Python interpreter igny provides. The
+Run from the repository root with `igny run`. The
 source check needs the Kalam-SoC specification archive (`Dksf-docs-v1.2.zip`),
 which is not part of this repository; nothing else here, including the build and
 CTest, needs it:
 
 ```sh
-python3 -B spec/check_regmap.py
-python3 -B spec/check_regmap.py --selftest
-python3 -B spec/check_sources.py --archive /path/to/Dksf-docs-v1.2.zip
-python3 -B spec/check_resets.py
-python3 -B spec/check_resets.py --selftest
+igny run spec/check_regmap.py
+igny run spec/check_regmap.py --selftest
+igny run spec/check_sources.py --archive /path/to/Dksf-docs-v1.2.zip
+igny run spec/check_resets.py
+igny run spec/check_resets.py --selftest
 ```
 
 The structural checker rejects stale baseline labels, malformed fields,
@@ -105,16 +105,16 @@ the oracle is a guard, never a source of generated values.
 
 ## Generate and verify
 
-Run with the Python interpreter igny provides. These commands use only the standard
+Run with `igny run`. These commands use only the standard
 library; compilation checks need the host C/C++ compiler and Verilator 5.052 from
 igny. The source archive is read in place without extraction.
 
 ```sh
-python3 -B spec/generate.py
-python3 -B spec/generate.py --check
-python3 -B spec/run_checks.py --archive /path/to/Dksf-docs-v1.2.zip \
+igny run spec/generate.py
+igny run spec/generate.py --check
+igny run spec/run_checks.py --archive /path/to/Dksf-docs-v1.2.zip \
   --cxx /usr/bin/g++ --cc /usr/bin/gcc --verilator /path/to/managed/verilator
-python3 -B spec/tests/mutations.py --cxx /usr/bin/g++
+igny run spec/tests/mutations.py --cxx /usr/bin/g++
 ```
 
 The five default artifacts are `fw/kalam.h`, `rtl/pkg/kalam_regmap_pkg.sv`,
@@ -133,7 +133,7 @@ this checkout:
 ```
 
 ```sh
-python3 -B spec/generate.py --config /tmp/variant.json --out /tmp/kalam-build
+igny run spec/generate.py --config /tmp/variant.json --out /tmp/kalam-build
 ```
 
 `soc.instances` replaces the complete default list in `manifest.json`; each

@@ -21,9 +21,9 @@ Run the independent byte client and managed GDB 15.1 against the **compiled
 server**, replacing the GDB path with the managed executable:
 
 ```sh
-python3 -B tests/debug/client_checks.py --server /tmp/riscv-rsp-build/rsp_synthetic_server --gdb /absolute/path/to/riscv-none-elf-gdb --scratch /tmp/riscv-rsp-clients
-python3 -B tests/debug/audit.py --selftest --source debug/rsp --build /tmp/riscv-rsp-build
-python3 -B tests/debug/mutations.py --source debug/rsp --scratch /tmp/riscv-rsp-mutations
+igny run tests/debug/client_checks.py --server /tmp/riscv-rsp-build/rsp_synthetic_server --gdb /absolute/path/to/riscv-none-elf-gdb --scratch /tmp/riscv-rsp-clients
+igny run tests/debug/audit.py --selftest --source debug/rsp --build /tmp/riscv-rsp-build
+igny run tests/debug/mutations.py --source debug/rsp --scratch /tmp/riscv-rsp-mutations
 ```
 
 The client suite uses the same register/memory/hart/transport assertions for

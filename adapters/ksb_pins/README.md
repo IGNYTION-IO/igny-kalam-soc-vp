@@ -65,5 +65,5 @@ exact test inventory and both consumer header closures, records all commands
 and hashes, and isolates mutations from the source tree:
 
 ```sh
-$HOME/Crucible/packages/igny_foundation_pkg_ubuntu_3.12.10.0/Python/bin/python3 -B tests/rtl/pins/run_checks.py --build-dir /tmp/kalam-rtl-pin-checks --mutations
+igny run tests/rtl/pins/run_checks.py --build-dir /tmp/kalam-rtl-pin-checks --mutations
 ```
