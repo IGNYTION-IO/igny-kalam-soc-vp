@@ -1,12 +1,12 @@
 # DKSF-VP: a virtual prototype of Kalam-SoC
 
-DKSF-VP is a SystemC/TLM-2.0 virtual prototype of **Kalam-SoC**, the RISC-V microcontroller that
-students of Dr. Kalam Silicon Forge (DKSF) design from specification to layout. It is
-built by Ignytion IO together with DKSF, and follows the Kalam-SoC Specification v1.2.
+## About
 
-The prototype runs the same firmware binary that runs on the chip's RTL. Each block can be
-modelled at more than one level of detail, and a student's own RTL block can be swapped in through
-Verilator: today the core's adder and branch comparator, with more core blocks to follow.
+Cycle-exact SystemC/TLM-2.0 virtual prototype of Kalam-SoC, the open-source RISC-V (Eklavya-RV32I) capstone chip of Silicon Setu's Dr. Kalam Silicon Forge. Boot the whole chip and run real firmware on a laptop from Day 1, then swap in your own RTL block by block. Built by Ignytion IO on Crucible.
+
+DKSF-VP is a SystemC/TLM-2.0 virtual prototype of **Kalam-SoC**, the RISC-V microcontroller that students of Dr. Kalam Silicon Forge (DKSF) design from specification to layout. It is built by Ignytion IO together with DKSF, and follows the Kalam-SoC Specification v1.2.
+
+The prototype runs the same firmware binary that runs on the chip's RTL. Each block can be modelled at more than one level of detail, and a student's own RTL block can be swapped in through Verilator: today the core's adder and branch comparator, with more core blocks to follow.
 
 ## Getting started
 
