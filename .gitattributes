@@ -1,0 +1,3 @@
+# Check out every text file with LF line endings, on every system and git setting.
+# Tests compare files byte for byte, so CRLF line endings make them fail.
+* text=auto eol=lf
