@@ -22,6 +22,8 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from run_checks import COMPONENTS, MAKE, ROOT, code, elf
+sys.path.insert(0, str(ROOT / 'vp'))
+import live_console  # noqa: E402
 
 
 def run(firmware, simulator, *options, preset='lt'):
@@ -176,11 +178,89 @@ def paused_terminal_preserves_result(build, simulator):
     print(f'Paused terminal preserved exit {paused[0]} and result {paused[1].decode()}', flush=True)
 
 
+def screen(data, rows, columns):
+    """The rows a terminal shows after data: printing, wrap, CR, LF, scrolling, save and restore, CUU, EL."""
+    grid = [[' '] * columns for _ in range(rows)]
+    row = column = 0
+    saved = (0, 0)
+    text = data.decode()
+
+    def down():
+        nonlocal row
+        if row == rows - 1:
+            grid.pop(0)
+            grid.append([' '] * columns)
+        else:
+            row += 1
+    i = 0
+    while i < len(text):
+        char = text[i]
+        if char == '\x1b':
+            if text[i + 1] in '78':
+                if text[i + 1] == '7':
+                    saved = (row, column)
+                else:
+                    row, column = saved
+                i += 2
+                continue
+            sequence = re.match(r'\x1b\[([0-9;]*)([A-Za-z])', text[i:])
+            if sequence[2] == 'A':
+                row = max(0, row - int(sequence[1] or 1))
+            elif sequence[2] == 'K':
+                grid[row] = [' '] * columns
+            i += sequence.end()
+            continue
+        if char == '\r':
+            column = 0
+        elif char == '\n':
+            down()
+        else:
+            if column == columns:
+                column = 0
+                down()
+            grid[row][column] = char
+            column += 1
+        i += 1
+    return [''.join(line).rstrip() for line in grid]
+
+
+def console_survives_scrolling():
+    # Firmware prints one byte at a time, and the pins change between bytes,
+    # after the screen has filled and every new line scrolls it.
+    rows, columns = 6, 120
+    master, slave = pty.openpty()
+    termios.tcsetwinsize(slave, (rows, columns))
+    with os.fdopen(master, 'rb', buffering=0) as terminal, os.fdopen(slave, 'wb', buffering=0) as tty:
+        display = live_console.Display(tty, 25_000_000)
+        display.oe = 0x1F
+        captured = bytearray()
+
+        def drain():
+            while select.select([terminal], [], [], 0)[0]:
+                captured.extend(terminal.read(4096))
+        for n in range(8):
+            display.show(f'line {n}\n'.encode())
+            drain()
+        for n, char in enumerate(b'count=3\ncount=4\nlong ' + b'x' * 150 + b'\ncou'):
+            display.cycle, display.out = n, n & 0x1F
+            display.show(bytes((char,)))
+            drain()
+            shown = screen(bytes(captured), rows, columns)
+            assert 'cycle=' in shown[-1], shown
+        display.show(b'nt=5\n')
+        display.finish()
+        drain()
+    shown = screen(bytes(captured), rows, columns)
+    assert shown == ['count=3', 'count=4', 'long ' + 'x' * 115, 'x' * 35, 'count=5', ''], shown
+    print('Console text stays whole while the terminal scrolls', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--simulator', type=Path, required=True)
     parser.add_argument('--build', type=Path, required=True)
     args = parser.parse_args()
+    console_survives_scrolling()
     subprocess.run([MAKE, '-C', ROOT / 'fw', f'BUILD={args.build}', 'DEMOS=blink counters'], check=True)
     board_off(args.build, args.simulator)
     firmware = args.build / 'blink.elf'

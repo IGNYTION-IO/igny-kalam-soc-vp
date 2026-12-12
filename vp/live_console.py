@@ -8,6 +8,7 @@
 # =============================================================================
 from collections import deque
 from contextlib import contextmanager
+import locale
 import os
 import selectors
 import signal
@@ -31,45 +32,65 @@ def terminal(input_fd):
 
 
 class Display:
+    """Console text above one status line, redrawn by relative moves only.
+
+    The console line still open is kept and rewritten from its start, so the
+    display stays intact when the terminal scrolls.
+    """
+    LIT = {'on': '\x1b[1;38;5;214m\u25cf\x1b[0m', 'off': '\x1b[2m\u25cb\x1b[0m', 'in': '\x1b[36m\u25a1\x1b[0m'}
+    PLAIN = {'on': '*', 'off': '.', 'in': '_'}
+
     def __init__(self, output, clock_hz):
         self.output = output
         self.clock_hz = clock_hz
         self.rendered = False
-        self.partial = False
+        self.line = b''
+        self.rows = 0
         self.cycle = 0
         self.out = 0
         self.oe = 0
         self.applied = []
+        self.glyphs = self.LIT if locale.getpreferredencoding(False).lower().replace('-', '') == 'utf8' \
+            else self.PLAIN
+
+    def width(self):
+        return os.get_terminal_size(self.output.fileno()).columns
 
     def clear(self):
         if self.rendered:
-            self.output.write(b'\r\x1b[2K')
-            if self.partial:
-                self.output.write(b'\x1b[1A')
-                # Return to the insertion point in the partial console line.
-                self.output.write(b'\x1b8')
+            self.output.write(b'\r\x1b[2K' + b'\x1b[1A\x1b[2K' * self.rows + b'\r')
             self.rendered = False
 
     def show(self, console):
         self.clear()
-        if console:
-            self.output.write(console)
-            self.partial = not console.endswith(b'\n')
-        if self.partial:
-            self.output.write(b'\x1b7\n')
-        pins = ' '.join(f'{n}:' + ('in' if not self.oe & (1 << n) else
-                                   'on' if self.out & (1 << n) else 'off')
-                        for n in range(8))
-        status = f'cycle={self.cycle} {pins} t={self.cycle / self.clock_hz:.6f}s'
-        width = os.get_terminal_size(self.output.fileno()).columns
-        self.output.write(status[:max(0, width - 1)].encode('ascii'))
+        width = self.width()
+        text = self.line + console
+        self.output.write(text)
+        self.line = text.rpartition(b'\n')[2]
+        self.rows = -(-len(self.line) // width) if self.line else 0
+        if self.line:
+            self.output.write(b'\n')
+        states = ['in' if not self.oe & (1 << n) else 'on' if self.out & (1 << n) else 'off'
+                  for n in range(8)]
+        board = ' '.join(f'{n}{self.glyphs[state]}' for n, state in enumerate(states))
+        pins = ' '.join(f'{n}:{state}' for n, state in enumerate(states))
+        time_s = f't={self.cycle / self.clock_hz:.6f}s'
+        status = f'cycle={self.cycle} {pins} {time_s}'
+        room = width - 1 - (len(states) * 3 + 1)
+        if room >= len(status):
+            self.output.write(f'{board}  {status}'.encode())
+        elif room >= len(f'cycle={self.cycle} {time_s}'):
+            self.output.write(f'{board}  cycle={self.cycle} {time_s}'.encode())
+        else:
+            self.output.write(status[:max(0, width - 1)].encode('ascii'))
         self.output.flush()
         self.rendered = True
 
     def finish(self):
         self.clear()
-        if self.partial:
-            self.output.write(b'\n')
+        if self.line:
+            self.output.write(self.line + b'\n')
+            self.line, self.rows = b'', 0
         self.output.flush()
 
 

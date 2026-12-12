@@ -75,9 +75,10 @@ Run the firmware runner directly with the managed Python when using a terminal:
 "$HOME/Crucible/packages/igny_foundation_pkg_ubuntu_3.12.10.0/Python/bin/python3" -I -B vp/kalam_vp.py run "$BUILD/fw/blink.elf" --preset lt --build "$BUILD" --interactive --speed 2000
 ```
 
-The status line shows the current cycle, eight GPIO pins and the corresponding chip time at 25 MHz.
-The pin states are `on` and `off` for LED outputs and `in` for inputs. The firmware console appears
-above the status line. Interactive mode needs a terminal on stdin and stdout and cannot be combined
+The status line shows the eight GPIO pins as lights, then the current cycle, the pin states and the
+corresponding chip time at 25 MHz. A lit LED is `●`, an LED that is off is `○` and an input, a
+button, is `□`; in text the states are `on`, `off` and `in`. On a narrow terminal the text pin
+states are left out. The firmware console appears above the status line. Interactive mode needs a terminal on stdin and stdout and cannot be combined
 with `--gdb`. Pausing the terminal also pauses simulation when pending live output fills the socket.
 
 The board is enabled by `--interactive`, `--pins` or `--press`. A button can drive a pin while its
