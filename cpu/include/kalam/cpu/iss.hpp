@@ -83,7 +83,10 @@ class iss {
     std::uint64_t generation_ = 0;
     alu_adder_rtl* adder_ = nullptr;
     br_cmp_rtl* comparator_ = nullptr;
+    alu_rtl* alu_ = nullptr;
+    imm_gen_rtl* imm_gen_ = nullptr;
     bool shadow_adder_ = false, shadow_comparator_ = false;
+    bool shadow_alu_ = false, shadow_imm_gen_ = false;
     void validate(const issue&) const;
     void debug_replace(const std::array<std::uint32_t, 32>& x, std::uint32_t pc);
     void invalidate_issues() { ++generation_; }

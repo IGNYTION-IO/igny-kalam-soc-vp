@@ -104,13 +104,29 @@ def require_test_set(names, marker):
         f'count={len(names)}, expected={len(EXPECTED_TESTS)}')
 
 
+def second_systemc(scratch):
+    """Copy the SDK's SystemC headers outside it: a stand-in for a second, same-version install.
+
+    The guards compare canonical paths, so they must refuse this copy as they would a
+    distribution's SystemC package. Making it here keeps the negative independent of the host.
+    """
+    include = scratch / 'second-systemc/include'
+    include.mkdir(parents=True)
+    for name in ('systemc', 'systemc.h', 'sysc', 'tlm', 'tlm.h', 'tlm_core', 'tlm_utils'):
+        source = SDK / 'include' / name
+        (shutil.copytree if source.is_dir() else shutil.copy2)(source, include / name)
+    return include
+
+
 def header_negatives(scratch):
     spec = importlib.util.spec_from_file_location('g1_audit', ROOT / 'adapters/readiness/g1/audit_headers.py')
     audit = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(audit)
+    second = second_systemc(scratch)
     for name, source, flags in [
         ('missing_critical', '#include <systemc>\n', ['-I', str(SDK / 'include')]),
-        ('foreign_headers', '#include <systemc>\n#include <cci_configuration>\n', ['-idirafter', str(SDK / 'include')]),
+        ('foreign_headers', '#include <systemc>\n#include <cci_configuration>\n',
+         ['-isystem', str(second), '-idirafter', str(SDK / 'include')]),
     ]:
         build = scratch / name
         build.mkdir()
@@ -126,6 +142,7 @@ def header_negatives(scratch):
             raise AssertionError(f'{name}: SDK auditor accepted forbidden compiler dependencies')
         report = json.loads((build / 'header-audit.json').read_text())
         assert report['missing_headers'] if name == 'missing_critical' else report['foreign_headers'], report
+        assert name == 'missing_critical' or str((second / 'systemc').resolve()) in report['foreign_headers'], report
         print(f'HEADER_REFUSAL_PASS {name}', flush=True)
 
 
@@ -145,15 +162,13 @@ def main():
         scratch = Path(tmp)
         run(['/usr/bin/cmake', *configure, '-B', scratch / 'host-cmake'], expected=1, marker='KALAM_PIN_REFUSED')
         header_negatives(scratch)
-        # Host and SDK kernels have different SONAME spellings. Supply the SDK
-        # spelling as a symlink so this negative actually selects the host bytes.
-        for kind in ('systemc', 'cci'):
+        # A byte-identical copy of each SDK library, under the SONAME the executable needs, in a
+        # directory searched before the SDK: only its path differs, and that must be refused.
+        for kind, library, soname in (('systemc', 'libsystemc.so.3.0.2', 'libsystemc.so.3.0'),
+                                      ('cci', 'libcci.so.1.0.2', 'libcci.so.1.0')):
             foreign = scratch / ('foreign-' + kind)
             foreign.mkdir()
-            if kind == 'systemc':
-                (foreign / 'libsystemc.so.3.0').symlink_to('/usr/lib/x86_64-linux-gnu/libsystemc-3.0.2.so')
-            else:
-                shutil.copy2(SDK / 'lib/libcci.so.1.0.2', foreign / 'libcci.so.1.0')
+            shutil.copy2(SDK / 'lib' / library, foreign / soname)
             env = dict(os.environ, LD_LIBRARY_PATH=f'{foreign}:{SDK / "lib"}')
             run([build / 'kalam_wrapper_test', 'lt1'], expected=1, marker='KALAM_RUNTIME_LIBRARY_REFUSED', env=env)
     run([PYTHON, '-B', ROOT / 'tests/platform/mutations.py', '--build-dir', build], marker='WRAPPER_MUTATIONS_PASS 13')

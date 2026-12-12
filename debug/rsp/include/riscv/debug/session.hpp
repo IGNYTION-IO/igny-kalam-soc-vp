@@ -23,6 +23,7 @@ public:
     session& operator=(const session&)=delete;
     void feed(std::string_view);
     std::string take_output();
+    bool output_pending() const;
     void stopped(const stop_record&) override;
     void connection_lost();
     close_reason closing() const;

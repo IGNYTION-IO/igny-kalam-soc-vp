@@ -59,14 +59,21 @@ public:
                                         "CPU adder implementation", "model,rtl,shadow"});
         ip::describe_param(comparator_view_, {"sim", "VP", "ut,lt", "model-only",
                                              "CPU branch comparator implementation", "model,rtl,shadow"});
+        ip::describe_param(alu_view_, {"sim", "VP", "ut,lt", "model-only",
+                                      "CPU ALU implementation", "model,rtl,shadow"});
+        ip::describe_param(imm_gen_view_, {"sim", "VP", "ut,lt", "model-only",
+                                          "CPU immediate generator implementation", "model,rtl,shadow"});
         SC_THREAD(run);
     }
     // The composition owns the backends for the lifetime of this view.
-    void bind_blocks(alu_adder_rtl* adder, br_cmp_rtl* comparator) {
+    void bind_blocks(alu_adder_rtl* adder, br_cmp_rtl* comparator,
+                     alu_rtl* alu = nullptr, imm_gen_rtl* imm_gen = nullptr) {
         if (sc_core::sc_get_status() != sc_core::SC_ELABORATION)
             throw std::logic_error("CPU blocks must be bound before elaboration ends");
         adder_backend_ = adder;
         comparator_backend_ = comparator;
+        alu_backend_ = alu;
+        imm_gen_backend_ = imm_gen;
     }
     void run_cycles(std::uint64_t n) {
         if (sc_core::sc_is_running() || started_ || n == 0) throw std::logic_error("CPU budget must be positive and set before simulation");
@@ -143,6 +150,10 @@ private:
     cci::cci_param<std::string> comparator_view_{"core.br_cmp.view", "model"};
     alu_adder_rtl* adder_backend_ = nullptr;
     br_cmp_rtl* comparator_backend_ = nullptr;
+    cci::cci_param<std::string> alu_view_{"core.alu.view", "model"};
+    cci::cci_param<std::string> imm_gen_view_{"core.imm_gen.view", "model"};
+    alu_rtl* alu_backend_ = nullptr;
+    imm_gen_rtl* imm_gen_backend_ = nullptr;
     run_result result_;
     std::uint64_t budget_ = 0;
     bool started_ = false;
@@ -165,7 +176,14 @@ private:
         if (comparator != block_view::model) core_.comparator_ = comparator_backend_;
         core_.shadow_adder_ = adder == block_view::shadow;
         core_.shadow_comparator_ = comparator == block_view::shadow;
+        const auto alu = select_block(alu_view_.name(), alu_view_.get_value(), alu_backend_);
+        const auto imm_gen = select_block(imm_gen_view_.name(), imm_gen_view_.get_value(), imm_gen_backend_);
+        if (alu != block_view::model) core_.alu_ = alu_backend_;
+        if (imm_gen != block_view::model) core_.imm_gen_ = imm_gen_backend_;
+        core_.shadow_alu_ = alu == block_view::shadow;
+        core_.shadow_imm_gen_ = imm_gen == block_view::shadow;
         adder_view_.lock(); comparator_view_.lock();
+        alu_view_.lock(); imm_gen_view_.lock();
         abstraction.lock(); trace_tx.lock();
     }
     sc_core::sc_time edge_time(std::uint64_t edge) const {

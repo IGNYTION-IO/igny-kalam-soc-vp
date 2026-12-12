@@ -340,7 +340,13 @@ public:
             }
             reply("OK");cleaned=true;close=close_reason::detached;lifecycle(close);return;
         }
-        if(p=="k"){close=close_reason::killed;backend.request_halt_all();lifecycle(close);return;}
+        if(p=="k"){
+            close=close_reason::killed;
+            if(running)backend.request_halt_all();
+            else cleaned=cleanup();
+            lifecycle(close);
+            return;
+        }
         if(starts(p,"qRcmd") || starts(p,"vCont") || starts(p,"QStartNoAckMode") || p[0]=='D' || p[0]=='k'){fail(1,"malformed supported packet");return;}
         reply("");
     }
@@ -349,7 +355,7 @@ public:
             if(event.kind==wire_kind::acknowledge){if(!no_ack){unacked.clear();flush();}continue;}
             if(event.kind==wire_kind::negative_acknowledge){if(!no_ack && !unacked.empty())append(unacked);continue;}
             if(close!=close_reason::active)continue;
-            if(event.kind==wire_kind::interrupt){backend.request_halt_all();continue;}
+            if(event.kind==wire_kind::interrupt){if(running)backend.request_halt_all();continue;}
             if(event.kind==wire_kind::invalid){if(!no_ack)append("-");continue;}
             if(event.kind!=wire_kind::packet)continue;
             if(!no_ack)append("+");
@@ -363,6 +369,10 @@ session::session(target& t,std::function<void(close_reason)> lifecycle):impl_(st
 session::~session()=default;
 void session::feed(std::string_view input) {impl_->feed(input);}
 std::string session::take_output() {std::string out;out.swap(impl_->wire);return out;}
+bool session::output_pending() const {
+    const auto& s=*impl_;
+    return !s.wire.empty() || !s.unacked.empty() || !s.pending.empty();
+}
 void session::stopped(const stop_record& state) {
     auto& s=*impl_;
     if(!s.layout.has_hart(state.hart))throw std::invalid_argument("stop from undeclared hart");
@@ -375,7 +385,7 @@ void session::stopped(const stop_record& state) {
 void session::connection_lost() {
     auto& s=*impl_;if(s.close!=close_reason::active)return;
     s.close=close_reason::lost;s.pending.clear();s.unacked.clear();s.wire.clear();
-    s.backend.request_halt_all();
+    if(s.running)s.backend.request_halt_all();
     s.cleaned=!s.running && s.cleanup();
     s.lifecycle(s.close);
 }

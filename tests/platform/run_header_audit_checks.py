@@ -123,10 +123,11 @@ def projection_checks(build):
 
 
 def refusal_checks(scratch):
+    second = common.second_systemc(scratch)
     for name, code, flags, field in (
         ('missing_critical', '#include <systemc>\n', ['-I', str(common.SDK / 'include')], 'missing_headers'),
         ('foreign_headers', '#include <systemc>\n#include <cci_configuration>\n',
-         ['-idirafter', str(common.SDK / 'include')], 'foreign_headers'),
+         ['-isystem', str(second), '-idirafter', str(common.SDK / 'include')], 'foreign_headers'),
     ):
         build = scratch / name; build.mkdir()
         source = build / 'main.cpp'; source.write_text(code)
@@ -138,6 +139,7 @@ def refusal_checks(scratch):
         assert result.returncode != 0 and 'G1_HEADER_REFUSED' in result.stdout + result.stderr, (name, result)
         reports = list(build.rglob('header-audit.json')); assert len(reports) == 1
         report = json.loads(reports[0].read_text()); assert report['result'] == 'G1_HEADERS_REFUSED' and report[field]
+        assert name == 'missing_critical' or str((second / 'systemc').resolve()) in report[field], report
         print('NATIVE_AUDIT_REFUSAL_PASS', name, flush=True)
 
 
@@ -157,6 +159,14 @@ def test_inventory(build):
                       'misaligned_target', 'attach', 'endpoint', 'target', 'budget_edge')
         required.update(f'platform_debug_session_halt_{rung}_{case}'
                         for rung in ('ut', 'lt') for case in halt_cases)
+        views = ('model', 'rtl', 'shadow')
+        matrix = [f'{alu}_{adder}' for alu in views for adder in views]
+        faults = [f'{mode}_{block}_{probe}' for mode in ('rtl', 'shadow')
+                  for block, probes in (('alu', ('add', 'sub', 'shift', 'logic', 'slt')),
+                                        ('imm', ('i', 's', 'b', 'u', 'j'))) for probe in probes]
+        datapath_cases = matrix + faults + ['alu', 'imm_gen'] + [f'{mode}_imm_correct' for mode in views]
+        required.update(f'platform_debug_session_datapath_{rung}_{case}'
+                        for rung in ('ut', 'lt') for case in datapath_cases)
         missing = required - names
         assert not missing, f'required platform debug session tests are missing: {sorted(missing)}'
     return names

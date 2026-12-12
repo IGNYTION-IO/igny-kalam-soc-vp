@@ -63,14 +63,31 @@ rsp::target& debug_session::target() {
     return impl_->binding;
 }
 
-void debug_session::bind_blocks(cpu::alu_adder_rtl* adder, cpu::br_cmp_rtl* comparator) {
+void debug_session::bind_blocks(cpu::alu_adder_rtl* adder, cpu::br_cmp_rtl* comparator,
+                                cpu::alu_rtl* alu, cpu::imm_gen_rtl* imm_gen) {
     require_owner();
-    impl_->soc.cpu0.bind_blocks(adder, comparator);
+    impl_->soc.cpu0.bind_blocks(adder, comparator, alu, imm_gen);
 }
 
 debug_session_report debug_session::report() const {
     require_owner();
     return report_;
+}
+
+void debug_session::renew_stop_token() {
+    require_owner();
+    if (advancing_ || report_.phase != session_phase::parked)
+        throw std::logic_error("stop token renewal requires a parked session");
+
+    auto current = impl_->binding.inspect();
+    auto* stop = std::get_if<rsp::stop_record>(&current);
+    if (!stop || stop->terminal)
+        throw std::logic_error("stop token renewal requires a live parked stop");
+    auto cpu = impl_->soc.cpu0.inspect();
+    cpu.state = impl_->soc.cpu0.invalidate_preview(cpu.state);
+    stop->state = {cpu.state.epoch, cpu.state.sequence, cpu.state.revision};
+    report_.stop = std::move(*stop);
+    report_.cpu = std::move(cpu);
 }
 
 void debug_session::advance(rsp::stop_sink& sink) {

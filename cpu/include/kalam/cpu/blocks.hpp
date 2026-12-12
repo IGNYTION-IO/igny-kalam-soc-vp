@@ -23,4 +23,14 @@ struct br_cmp_rtl {
     virtual bool taken(std::uint32_t a, std::uint32_t b, std::uint32_t op) = 0;
 };
 
+struct alu_rtl {
+    virtual ~alu_rtl() = default;
+    virtual std::uint32_t res(std::uint32_t a, std::uint32_t b, std::uint32_t op) = 0;
+};
+
+struct imm_gen_rtl {
+    virtual ~imm_gen_rtl() = default;
+    virtual std::uint32_t imm(std::uint32_t insn, std::uint32_t type) = 0;
+};
+
 }

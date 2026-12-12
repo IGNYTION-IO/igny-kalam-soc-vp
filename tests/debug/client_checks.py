@@ -283,11 +283,11 @@ def capacity_recovery(server, root):
         peer = Peer(fixture.address)
         peer.send("?")
         assert peer.byte() == b"+", "capacity recovery must reset no-ack negotiation"
-        assert peer.packet().startswith(b"T02")
+        assert peer.packet().startswith(b"T05"), "parked recovery must retain the previous stop"
         assert peer.request("D") == b"OK"
         peer.close()
         state = fixture.finish()
-        assert state["connections"] == 2 and state["halt_requests"] == 1
+        assert state["connections"] == 2 and state["halt_requests"] == 0
         assert state["points"] == 0 and state["executed"] == []
         return state
     except BaseException:

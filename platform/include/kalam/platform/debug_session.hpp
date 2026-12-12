@@ -55,13 +55,16 @@ public:
 
     void stage_imem(std::vector<image_word>);
     // Backends are optional and caller-owned. Bind before the first advance.
-    void bind_blocks(cpu::alu_adder_rtl* adder, cpu::br_cmp_rtl* comparator);
+    void bind_blocks(cpu::alu_adder_rtl* adder, cpu::br_cmp_rtl* comparator,
+                     cpu::alu_rtl* alu = nullptr, cpu::imm_gen_rtl* imm_gen = nullptr);
     // Acquiring the target opts into resumable debugger halts for this session.
     riscv::debug::target& target();
     // Advance through at most one gate release. Emit a newly settled stop
     // once. A parked stop remains available through report() and target().
     // A sink exception propagates to the caller after the report is updated.
     void advance(riscv::debug::stop_sink&);
+    // After prior-client cleanup, replace the token for the current parked stop.
+    void renew_stop_token();
     debug_session_report report() const;
 private:
     debug_session(debug_session_plan, std::ostream&);

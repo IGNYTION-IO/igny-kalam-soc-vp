@@ -18,10 +18,41 @@
 
 namespace rsp = riscv::debug;
 
+namespace {
+void prove_loss_recovery(kalam::debug::binding& target, bool running) {
+    rsp::session first(target, [](auto) {});
+    if (running) {
+        first.feed("$c#63");
+        if (target.advance()) throw std::runtime_error("continue stopped before the running-loss probe");
+    }
+    first.connection_lost();
+    if (running) {
+        if (first.cleanup_complete()) throw std::runtime_error("running loss cleaned up before the stop");
+        const auto stop = target.advance();
+        if (!stop || stop->reason != rsp::stop_kind::interrupt)
+            throw std::runtime_error("running loss did not latch an interrupt");
+        first.stopped(*stop);
+    }
+    if (!first.cleanup_complete()) throw std::runtime_error("lost client did not clean up");
+
+    rsp::session replacement(target, [](auto) {});
+    replacement.feed("$c#63");
+    for (int gate = 0; gate < 18; ++gate) {
+        const auto stop = target.advance();
+        if (!stop) continue;
+        if (stop->reason == rsp::stop_kind::exit && stop->exit_value == 0) return;
+        throw std::runtime_error("replacement client stopped before firmware EXIT");
+    }
+    throw std::runtime_error("replacement client did not reach firmware EXIT");
+}
+}
+
 int sc_main(int argc, char** argv) try {
-    if (argc != 2) return 2;
+    if (argc < 2 || argc > 3) return 2;
     const std::string mode = argv[1];
     if (mode != "ut" && mode != "lt") return 2;
+    const std::string loss = argc == 3 ? argv[2] : "";
+    if (!loss.empty() && loss != "parked" && loss != "running") return 2;
     cci::cci_register_broker(new cci_utils::broker("Debug binding wire proof"));
     std::ostringstream console;
     kalam::platform::decoded_platform soc(
@@ -31,6 +62,14 @@ int sc_main(int argc, char** argv) try {
     soc.cpu0.run_cycles(18);
     kalam::debug::binding target(soc, true);
     while (!target.advance()) {}
+    if (!loss.empty()) {
+        prove_loss_recovery(target, loss == "running");
+        const auto& cpu = soc.cpu0.result();
+        if (cpu.fetches != 7 || cpu.writes != 3 || console.str() != "A")
+            throw std::runtime_error("lost-client recovery changed the firmware outcome");
+        std::cout << "BINDING_LOSS_RECOVERY_PASS " << mode << ' ' << loss << '\n';
+        return 0;
+    }
     rsp::tcp_transport socket;
     std::cout << "GDB_ENDPOINT " << socket.local_endpoint().address << ':' << socket.port() << std::endl;
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);

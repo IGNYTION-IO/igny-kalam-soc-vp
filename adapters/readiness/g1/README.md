@@ -66,12 +66,13 @@ CMake binaries. No repository-wide build or CCI-owned build file is changed;
 a later top-level composition can use the same selection helper and add the
 IP subdirectories.
 
-Version equality is insufficient: this host also has SystemC **3.0.2** under
-`/usr/include` and `/usr/lib`. Before compilation, `audit_headers.py` replays
+Version equality is insufficient: a second SystemC **3.0.2**, such as a
+distribution package under `/usr/include` and `/usr/lib`, has the same version.
+Before compilation, `audit_headers.py` replays
 the generated compile command in compiler dependency mode. It retains its
 actual defines, include order and language flags and checks the canonical
 origins of every SystemC/CCI dependency, including the critical entry/version
-headers. This catches an injected host include directory even when it bypasses
+headers. This catches an injected foreign include directory even when it bypasses
 the exported CMake target's include property.
 
 The executable separately inspects its loaded images through Linux
@@ -89,15 +90,15 @@ hashed by the runner. An `ldd` check independently records loader resolution.
 | `probe.typo` | Exit 3, named `UNCONSUMED_PRESET`, time 0; no scheduled consumer run |
 | Host CMake selection | Exit 2 before invoking it |
 | SDK prefix `/usr` | Configure refuses |
-| Imported target include changed to `/usr/include` | Configure refuses |
-| Imported target library changed to the host kernel | Configure refuses |
-| Host header tree injected ahead of SDK in compiler flags | Dependency audit refuses before compilation |
-| Host kernel selected via runtime library search | Executable refuses; `ldd` confirms that the host kernel was selected |
-| A foreign copy of the correct CCI library selected at runtime | Executable refuses even though its bytes/version match |
+| Imported target include changed to a second copy of the SDK headers | Configure refuses |
+| Imported target library changed to a second copy of the kernel | Configure refuses |
+| A second copy of the SDK headers injected ahead of the SDK in compiler flags | Dependency audit refuses before compilation |
+| A second copy of the kernel selected via runtime library search | Executable refuses even though its bytes/version match; `ldd` confirms the copy was selected |
+| A second copy of the CCI library selected at runtime | Executable refuses even though its bytes/version match |
 
-Negative fixtures are temporary CMake overrides, header symlinks and library
-search directories inside the chosen build directory. The installed SDK and
-host files are never modified. Configure/build refusals must have the named
+Negative fixtures are temporary CMake overrides, header and library copies,
+and library search directories inside the chosen build directory, so no host
+SystemC package is needed. The installed SDK and host files are never modified. Configure/build refusals must have the named
 pin/audit reason; an unrelated compiler error does not count as a passing
 negative control. A negative executable must not emit the positive marker.
 The runner requires both host SystemC files on this test host; it reports a

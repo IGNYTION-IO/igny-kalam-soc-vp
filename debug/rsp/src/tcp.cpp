@@ -28,6 +28,9 @@ tcp_transport::tcp_transport(endpoint address) {
     listener_=::socket(AF_INET,SOCK_STREAM,0);if(listener_<0)io_error("socket");
     try {
         nonblocking(listener_);
+        const int reuse = 1;
+        if (::setsockopt(listener_, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof reuse) != 0)
+            io_error("setsockopt SO_REUSEADDR");
         sockaddr_in bound{};bound.sin_family=AF_INET;bound.sin_port=htons(address.port);bound.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
         if(::bind(listener_,reinterpret_cast<sockaddr*>(&bound),sizeof bound)<0)io_error("bind");
         if(::listen(listener_,1)<0)io_error("listen");

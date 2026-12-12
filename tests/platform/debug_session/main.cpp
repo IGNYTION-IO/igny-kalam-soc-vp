@@ -265,10 +265,161 @@ void halt_report(kalam::cpu::rung rung, const std::string& source) {
     }
 }
 
+void missing_datapath(kalam::cpu::rung rung, std::string block) {
+    auto broker = cci::cci_get_global_broker(cci::cci_originator("datapath test"));
+    const auto parameter = "soc.cpu0.core." + block + ".view";
+    broker.set_preset_cci_value(parameter, cci::cci_value(std::string("rtl")));
+    std::ostringstream output;
+    stops sink;
+    auto session = P::debug_session::make({rung, 12, false, {}}, output);
+    session->stage_imem({{0, 0x00100073}});
+    session->advance(sink);
+    const auto result = session->report();
+    check(result.completion == session_completion::failed && !result.cpu && !result.stop &&
+          result.detail == "CPU block view requires RTL: " + parameter,
+          "missing datapath RTL must be refused explicitly at elaboration");
+}
+
+struct datapath_alu final : kalam::cpu::alu_rtl {
+    unsigned calls = 0;
+    unsigned fault_op = 10;
+    std::uint32_t fault_rhs = 0;
+    std::uint32_t res(std::uint32_t a, std::uint32_t b, std::uint32_t op) override {
+        ++calls;
+        std::uint32_t result;
+        switch (op) {
+        case 0: result = a + b; break;
+        case 1: result = a - b; break;
+        case 2: result = a << (b & 31); break;
+        case 3: result = (a ^ 0x80000000u) < (b ^ 0x80000000u); break;
+        case 8: result = a | b; break;
+        default: throw std::runtime_error("unexpected ALU operation in fixture");
+        }
+        return a == 65 && b == fault_rhs && op == fault_op ? result ^ 1u : result;
+    }
+};
+
+struct datapath_immediates final : kalam::cpu::imm_gen_rtl {
+    struct word { std::uint32_t instruction, type, immediate; };
+    std::vector<word> fixture;
+    std::uint32_t fault_instruction = 0, fault_bit = 0;
+    unsigned calls = 0;
+    std::uint32_t imm(std::uint32_t instruction, std::uint32_t type) override {
+        ++calls;
+        for (const auto& word : fixture) {
+            if (word.instruction != instruction) continue;
+            check(word.type == type, "wrong immediate selector");
+            return word.immediate ^ (instruction == fault_instruction ? fault_bit : 0);
+        }
+        throw std::runtime_error("immediate generator called on an unexpected instruction");
+    }
+};
+
+void datapath(kalam::cpu::rung rung, const std::string& mode) {
+    using word = datapath_immediates::word;
+    struct fixture_case {
+        const char* name;
+        word operation;
+        unsigned alu_op;
+        std::uint32_t expected, faulty, bit;
+    };
+    const fixture_case cases[] = {
+        {"add",   {0x00408193, 0, 4},      0, 69, 68, 1},
+        {"sub",   {0x402081b3, 0, 0x402},  1, 63, 62, 1},
+        {"shift", {0x002091b3, 0, 2},      2, 260, 261, 1},
+        {"logic", {0x0020e1b3, 0, 2},      8, 67, 66, 1},
+        {"slt",   {0x0020a1b3, 0, 2},      3, 0, 1, 1},
+        {"i",     {0x00408193, 0, 4},      0, 69, 70, 1},
+        {"s",     {0x0012a223, 1, 4},      0, 65, 0, 4},
+        {"b",     {0x00000463, 2, 8},      0, 20, 24, 4},
+        {"u",     {0x000011b7, 3, 4096},   0, 4096, 4097, 1},
+        {"j",     {0x008001ef, 4, 8},      0, 20, 24, 4},
+    };
+    const auto first = mode.find('_');
+    const auto second = mode.find('_', first + 1);
+    const bool matrix = second == std::string::npos;
+    const auto selection = mode.substr(0, first);
+    const auto block = mode.substr(first + 1, second - first - 1);
+    const bool correct_immediate = !matrix && mode.substr(second + 1) == "correct";
+    const bool fault = !matrix && !correct_immediate;
+    const auto probe = fault ? mode.substr(second + 1) : std::string("add");
+    const fixture_case* selected = nullptr;
+    for (const auto& c : cases)
+        if (probe == c.name) selected = &c;
+    check(selected, "unknown datapath fixture");
+
+    test_adder adder;
+    datapath_alu alu;
+    datapath_immediates immediate;
+    const word setup[] = {{0x04100093, 0, 65}, {0x00200113, 0, 2}, {0x100002b7, 3, 0x10000000}};
+    const word load{0x0042a203, 0, 4};
+    const word halt{0x00100073, 0, 1};
+    immediate.fixture = {setup[0], setup[1], setup[2], selected->operation, load, halt};
+    if (fault && block == "alu") {
+        alu.fault_op = selected->alu_op;
+        alu.fault_rhs = probe == "add" ? 4 : 2;
+    }
+    if (fault && block == "imm") {
+        immediate.fault_instruction = selected->operation.instruction;
+        immediate.fault_bit = selected->bit;
+    }
+    const auto alu_view = matrix || block == "alu" ? selection : std::string("model");
+    const auto imm_view = !matrix && block == "imm" ? selection : std::string("model");
+    auto broker = cci::cci_get_global_broker(cci::cci_originator("datapath test"));
+    broker.set_preset_cci_value("soc.cpu0.core.alu.view", cci::cci_value(alu_view));
+    broker.set_preset_cci_value("soc.cpu0.core.imm_gen.view", cci::cci_value(imm_view));
+    broker.set_preset_cci_value("soc.cpu0.core.alu_adder.view",
+                                cci::cci_value(matrix ? block : std::string("model")));
+    std::ostringstream output;
+    stops sink;
+    auto session = P::debug_session::make({rung, 20, false, {}}, output);
+    session->bind_blocks(&adder, nullptr, &alu, &immediate);
+    session->stage_imem({{0,setup[0].instruction}, {4,setup[1].instruction}, {8,setup[2].instruction},
+                         {12,selected->operation.instruction}, {16,load.instruction},
+                         {20,halt.instruction}, {24,halt.instruction}});
+    for (unsigned i = 0; i < 21; ++i) {
+        session->advance(sink);
+        if (session->report().phase == session_phase::finished) break;
+    }
+    const auto result = session->report();
+    check(result.cpu && result.cpu->registers && result.phase == session_phase::finished,
+          "datapath program needs a terminal snapshot");
+    if (fault && selection == "shadow") {
+        const std::string port = block == "alu" ? "alu.res_o" : "imm_gen.imm_o";
+        check(result.completion == session_completion::failed && result.cpu->retired == 3 &&
+              result.detail.find("SHADOW_MISMATCH " + port) == 0 &&
+              result.detail.find("at cycle 8, pc=0x0000000c") != std::string::npos,
+              "shadow must identify the fault before retirement");
+        return;
+    }
+    check(result.completion == session_completion::halted, "datapath program must reach EBREAK");
+    const auto& regs = *result.cpu->registers;
+    const auto value = probe == "s" ? regs.x[4] : probe == "b" || probe == "j" ? regs.pc : regs.x[3];
+    check(value == (fault ? selected->faulty : selected->expected),
+          "selected RTL value must drive the architectural consumer");
+    if (correct_immediate)
+        check(immediate.calls == (imm_view == "model" ? 0u : 6u),
+              "immediate generator must see every executed instruction");
+    if (matrix) {
+        check(alu.calls == (alu_view == "model" ? 0u : 6u), "ALU must see every executed instruction");
+        const bool uses_adder = alu_view != "rtl" && block != "model";
+        check(adder.calls == (uses_adder ? 6u : 0u), "ALU and adder composition must match the selected views");
+    }
+}
+
 int sc_main(int argc, char** argv) try {
     check(argc >= 2 && argc <= 4, "provide a test case or a rung and workload");
     const std::string test = argv[1];
     cci::cci_register_broker(new cci_utils::broker("platform session test"));
+    if (argc == 4 && test == "datapath") {
+        const std::string rung = argv[2];
+        check(rung == "ut" || rung == "lt", "invalid datapath test rung");
+        const auto timing = rung == "ut" ? kalam::cpu::rung::ut : kalam::cpu::rung::lt;
+        const std::string mode = argv[3];
+        if (mode == "alu" || mode == "imm_gen") missing_datapath(timing, mode);
+        else datapath(timing, mode);
+        return 0;
+    }
     if (argc == 4 && test == "halt") {
         const std::string rung = argv[2];
         check(rung == "ut" || rung == "lt", "invalid halt test rung");
@@ -301,7 +452,8 @@ int sc_main(int argc, char** argv) try {
     refused([&] { P::debug_session::make({kalam::cpu::rung::ut, 0, true, {}}, output); });
     for (const auto& endpoint : {P::debug_endpoint{"", 12345}, P::debug_endpoint{"127.0.0.1", 0}})
         refused([&] { P::debug_session::make({kalam::cpu::rung::ut, 10, true, endpoint}, output); });
-    const bool exit = test == "ut" || test == "lt" || test == "sink_failure";
+    const bool renew = test == "ut" || test == "lt";
+    const bool exit = renew || test == "sink_failure";
     const bool attach = test != "budget";
     auto session = P::debug_session::make(
         {test == "ut" ? kalam::cpu::rung::ut : kalam::cpu::rung::lt, 10, attach,
@@ -310,6 +462,7 @@ int sc_main(int argc, char** argv) try {
     check(session->report().phase == session_phase::configured &&
           session->report().endpoint->port == 12345 && !session->report().stop,
           "configured session reports supplied endpoint without a fake stop");
+    if (renew) refused([&] { session->renew_stop_token(); });
     refused([&] { session->advance(sink); });
     refused([&] { session->stage_imem({}); });
     refused([&] { session->stage_imem({{2, 0}}); });
@@ -321,6 +474,7 @@ int sc_main(int argc, char** argv) try {
     else session->stage_imem({{0, 0x200002b7}, {4, 0x3002a303}});
     refused([&] { session->stage_imem({{0, 0x13}}); });
     check(session->report().phase == session_phase::staged, "staging has its own phase");
+    if (renew) refused([&] { session->renew_stop_token(); });
     auto drive = [&] {
         for (unsigned i = 0; i != 32; ++i) {
             session->advance(sink);
@@ -353,8 +507,53 @@ int sc_main(int argc, char** argv) try {
         session->advance(sink);
         check(sink.records.size() == 1 && sc_core::sc_time_stamp() == before,
               "parked polling cannot duplicate a stop or advance time");
-        const auto resumed = session->target().resume(paused.stop->state, {{1, R::run_kind::continue_run, {}}});
+        auto resume_token = paused.stop->state;
+        if (renew) {
+            bool foreign_refused = false;
+            std::thread other([&] {
+                try { session->renew_stop_token(); }
+                catch (const std::logic_error&) { foreign_refused = true; }
+            });
+            other.join();
+            check(foreign_refused, "a foreign thread must be refused even while parked");
+
+            session->renew_stop_token();
+            const auto refreshed = session->report();
+            auto& target = session->target();
+            const auto actual = target.inspect();
+            const auto* stop = std::get_if<R::stop_record>(&actual);
+            check(refreshed.phase == session_phase::parked && refreshed.stop && refreshed.cpu &&
+                  stop && stop->state.epoch == refreshed.stop->state.epoch &&
+                  stop->state.sequence == refreshed.stop->state.sequence &&
+                  stop->state.revision == refreshed.stop->state.revision &&
+                  refreshed.stop->state.epoch == resume_token.epoch &&
+                  refreshed.stop->state.sequence == resume_token.sequence &&
+                  refreshed.stop->state.revision == resume_token.revision + 1 &&
+                  refreshed.cpu->state.revision == refreshed.stop->state.revision &&
+                  refreshed.cpu->registers->pc == paused.cpu->registers->pc &&
+                  refreshed.cpu->registers->x == paused.cpu->registers->x &&
+                  refreshed.cpu->cycles == paused.cpu->cycles &&
+                  refreshed.cpu->retired == paused.cpu->retired &&
+                  refreshed.stop->reason == paused.stop->reason,
+                  "renewal must refresh both stop reports without changing the settled state");
+            check(sink.records.size() == 1 && sc_core::sc_time_stamp() == before && output.str().empty(),
+                  "renewal must leave time, output and stop publication unchanged");
+            const auto stale = target.resume(resume_token, {{1, R::run_kind::continue_run, {}}});
+            const auto* error = std::get_if<R::error>(&stale);
+            check(error && error->kind == R::error_kind::stale,
+                  "the untouched previous client's token must be stale");
+            resume_token = refreshed.stop->state;
+            session->advance(sink);
+            check(sink.records.size() == 1, "polling the refreshed stop must not republish it");
+        }
+        const auto resumed = session->target().resume(resume_token, {{1, R::run_kind::continue_run, {}}});
         check(std::holds_alternative<R::accepted>(resumed), "target did not accept resume");
+        if (renew) {
+            refused([&] { session->renew_stop_token(); });
+            session->advance(sink);
+            check(session->report().phase == session_phase::running, "expected a running session");
+            refused([&] { session->renew_stop_token(); });
+        }
     }
     if (test == "kernel_failure") {
         sc_core::sc_stop();
@@ -397,6 +596,7 @@ int sc_main(int argc, char** argv) try {
               done.detail.find("IP_NOT_IMPLEMENTED") != std::string::npos,
               "failed access has a diagnostic and the last settled registers");
     }
+    if (renew) refused([&] { session->renew_stop_token(); });
     refused([&] { session->advance(sink); });
     std::cout << "DEBUG_SESSION_PASS " << test << '\n';
     return 0;

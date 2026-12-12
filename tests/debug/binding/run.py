@@ -178,6 +178,11 @@ def main():
         libs = [args.rsp_build.resolve() / name for name in ("libriscv_rsp_tcp.a", "libriscv_rsp.a")]
         wire = compile_binary(build, "wire.cpp", "debug-binding-wire", libs)
         for rung in ("ut", "lt"):
+            for loss in ("parked", "running"):
+                run = subprocess.run([wire, rung, loss], capture_output=True, text=True, timeout=10)
+                if run.returncode != 0 or f"BINDING_LOSS_RECOVERY_PASS {rung} {loss}" not in run.stdout:
+                    raise RuntimeError(run.stdout + run.stderr)
+                print(f"BINDING_LOSS_RECOVERY_PASS {rung} {loss}")
             run_wire(wire, args.gdb, rung, build)
 
 

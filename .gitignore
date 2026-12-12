@@ -1,0 +1,10 @@
+# Build outputs
+build/
+/build-*/
+
+# Python caches
+__pycache__/
+*.pyc
+
+# igny workspace file, created locally by igny init
+crucible.toml

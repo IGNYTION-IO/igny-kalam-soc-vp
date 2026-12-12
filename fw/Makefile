@@ -11,6 +11,8 @@
 #   make -C fw                     build every demo into fw/build/
 #   make -C fw BUILD=/tmp/fw       build somewhere else
 #   make -C fw DEMOS=blink         build one demo
+#   make -C fw EXTRA_CFLAGS=-DSTEP_CYCLES=1000   build with a demo's define changed: here the
+#                                  toggle demo's delay between steps, in cycles
 #
 # Only the managed tools are accepted: GNU Make 4.4.1 and riscv-none-elf-gcc 14.2.0.
 # Each demo gives <name>.elf (for the virtual prototype), <name>.bin (for SPI boot),
@@ -36,7 +38,7 @@ BUILD ?= build
 ifeq ($(strip $(BUILD)),)
 $(error BUILD must name a directory)
 endif
-DEMOS ?= blink counters
+DEMOS ?= blink counters toggle button_counter registers
 
 # Bytes of DMEM that .bss must leave free for the stack. Our choice, not a Spec number:
 # raise it for deeper call chains. link.ld refuses a build that leaves less.

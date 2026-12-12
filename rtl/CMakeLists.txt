@@ -19,8 +19,18 @@ file(CONFIGURE OUTPUT "${_kalam_rtl_waivers}" CONTENT [=[
 lint_off -rule UNUSEDPARAM -file "@_kalam_rtl_package@"
 ]=] @ONLY)
 
-foreach(_block alu_adder br_cmp)
-  set(KALAM_RTL_SRC_${_block} "${CMAKE_CURRENT_SOURCE_DIR}/core/${_block}.sv"
+set(_kalam_default_alu
+  "${CMAKE_CURRENT_SOURCE_DIR}/core/alu.sv"
+  "${CMAKE_CURRENT_SOURCE_DIR}/core/alu_adder.sv"
+  "${CMAKE_CURRENT_SOURCE_DIR}/core/alu_shifter.sv"
+  "${CMAKE_CURRENT_SOURCE_DIR}/core/alu_logic.sv"
+  "${CMAKE_CURRENT_SOURCE_DIR}/core/alu_slt.sv")
+foreach(_block alu_adder br_cmp imm_gen)
+  set(_kalam_default_${_block} "${CMAKE_CURRENT_SOURCE_DIR}/core/${_block}.sv")
+endforeach()
+
+foreach(_block alu_adder br_cmp alu imm_gen)
+  set(KALAM_RTL_SRC_${_block} "${_kalam_default_${_block}}"
     CACHE STRING "Ordered SystemVerilog sources for ${_block}; empty omits the block")
   if(NOT "${KALAM_RTL_SRC_${_block}}" STREQUAL "")
     kalam_add_combinational_rtl(kalam_rtl_${_block} "${_block}"
@@ -38,4 +48,13 @@ if(TARGET kalam_rtl_alu_adder AND TARGET kalam_rtl_br_cmp)
   target_compile_options(kalam_rtl_core_blocks_test PRIVATE -Wall -Wextra -Werror)
   add_test(NAME rtl_core_blocks COMMAND kalam_rtl_core_blocks_test)
   set_tests_properties(rtl_core_blocks PROPERTIES LABELS rtl-core-blocks)
+endif()
+
+if(TARGET kalam_rtl_alu OR TARGET kalam_rtl_imm_gen)
+  add_executable(kalam_rtl_alu_imm_test
+    "${CMAKE_CURRENT_SOURCE_DIR}/../tests/rtl/core_blocks/alu_imm.cpp")
+  target_link_libraries(kalam_rtl_alu_imm_test PRIVATE kalam_rtl_core_blocks)
+  target_compile_options(kalam_rtl_alu_imm_test PRIVATE -Wall -Wextra -Werror)
+  add_test(NAME rtl_alu_imm COMMAND kalam_rtl_alu_imm_test)
+  set_tests_properties(rtl_alu_imm PROPERTIES LABELS rtl-core-blocks)
 endif()

@@ -98,6 +98,13 @@ committed before notifying the stop sink. A sink exception propagates to the
 caller with the settled report still available. ELF parsing, socket lifecycle
 and host-code mapping remain with the runner.
 
+After the previous client's cleanup, call `session->renew_stop_token()` on
+the SystemC owner executor before constructing a replacement protocol session.
+The current stop must be parked and unarmed. The call invalidates the old
+token and any pending preview, then refreshes the target and session reports
+with the new revision of the same stop sequence. It consumes no simulation
+time and publishes no extra stop.
+
 The gate drains current-time activity, settles the current published edge
 and drains again. A settlement callback may therefore be asked to settle
 the same edge more than once. It must consume only new work and preserve
@@ -107,15 +114,18 @@ load cycle, at or after its opening edge and before its closing edge.
 
 ## Combinational CPU blocks
 
-The session accepts optional adder and branch-comparator backends that
-implement `<kalam/cpu/blocks.hpp>`. The caller owns the backends and calls
-`session->bind_blocks(adder, comparator)` before the first advance. Pass
-null for a backend that was omitted from the build.
+The session accepts optional adder, branch comparator, ALU and immediate
+generator backends from `<kalam/cpu/blocks.hpp>`. The caller owns the backends
+and calls `session->bind_blocks(adder, comparator, alu, imm_gen)` before the
+first advance. The trailing ALU and immediate-generator arguments default to
+null. Pass null for any backend omitted from the build.
 
-Set `soc.cpu0.core.alu_adder.view` and `soc.cpu0.core.br_cmp.view` before
-construction. Each accepts `model`, `rtl` or `shadow` at UT and LT.
-`model` is the default. A request for `rtl` or `shadow` without the
-corresponding backend is refused at elaboration.
+Set `soc.cpu0.core.alu_adder.view`, `soc.cpu0.core.br_cmp.view`,
+`soc.cpu0.core.alu.view` and `soc.cpu0.core.imm_gen.view` before construction.
+Each accepts `model`, `rtl` or `shadow` at UT and LT and locks at elaboration.
+`model` is the default. Elaboration refuses a request for an unavailable
+backend. The ALU's model side uses the selected adder for ADD and SUB. An ALU
+in RTL mode supplies its own adder and bypasses the platform adder hook.
 
 Both RTL modes use the backend result. Shadow also compares the result
 with the model on the same inputs. At the first difference, the session

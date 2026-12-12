@@ -108,7 +108,7 @@ public:
         return error{error_kind::capability,"unknown read-only query"};
     }
     void tick() {
-        if(!running) {if(halt){halt=false;emit(stop_kind::interrupt,2);}return;}
+        if(!running)return;
         if(halt){halt=false;emit(stop_kind::interrupt,2);return;}
         auto action=pending.front();state.hart=action.hart;auto pc=integer(regs[action.hart][32]);
         if(config.idle){return;}

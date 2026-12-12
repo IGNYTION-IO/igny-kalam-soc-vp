@@ -31,6 +31,8 @@ MUTATIONS = [
     ("immutable-x0-schema", "src/schema.cpp", "r.architectural_index!=0 || !r.writable", "true", "schema", "invalid description accepted"),
     ("excess-register-data", "src/session.cpp", "if(decoded->size()!=expected)", "if(decoded->size()+1<expected)", "session", "whole-register write rejects excess data"),
     ("actual-loopback", "src/tcp.cpp", "htonl(INADDR_LOOPBACK)", "htonl(INADDR_ANY)", "transport", "actual socket must be bound only to loopback"),
+    ("parked-disconnect-halt", "src/session.cpp", "if(s.running)s.backend.request_halt_all();", "s.backend.request_halt_all();", "session", "loss keeps the target parked"),
+    ("parked-interrupt-halt", "src/session.cpp", "if(event.kind==wire_kind::interrupt){if(running)backend.request_halt_all();continue;}", "if(event.kind==wire_kind::interrupt){backend.request_halt_all();continue;}", "session", "parked Ctrl-C does not arm a halt"),
     ("frame-restart", "src/frame.cpp", "if(c=='$' && !escaped_)", "if(false && c=='$' && !escaped_)", "frame", "mid-frame start restarts packet"),
     ("write-watch-label", "src/session.cpp", 'current.reason==stop_kind::write_watch?"watch:"', 'current.reason==stop_kind::write_watch?"awatch:"', "session", "write-watch reply identifies write rather than access"),
     ("compressed-feature", "src/schema.cpp", '{"M","A","F","D","Zicsr","Zifencei"}', '{"M","A","C","F","D","Zicsr","Zifencei"}', "schema", "invalid description accepted"),

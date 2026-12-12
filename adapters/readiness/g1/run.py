@@ -132,31 +132,31 @@ def main():
         expect('unconsumed-preset',[exe,'--misnamed-preset'],3,'UNCONSUMED_PRESET probe.typo')
         expect('unmanaged-cmake',[sys.executable,'-B',SOURCE/'run.py','--build-dir',build/'unmanaged','--cmake','/usr/bin/cmake'],2,'G1_TOOL_REFUSED')
         expect('host-sdk-prefix',configure(build/'host-prefix','-DKALAM_SYSTEMC_PREFIX=/usr'), 'nonzero','KALAM_PIN_REFUSED')
-        host_header=Path('/usr/include/systemc')
-        host_library=Path('/usr/lib/x86_64-linux-gnu/libsystemc.so')
-        require(host_header.is_file() and host_library.is_file(),'host negative controls require this host SystemC installation')
-        for name,property_name,path in [('configured-host-include','INTERFACE_INCLUDE_DIRECTORIES',host_header.parent),
-                                        ('configured-host-library','IMPORTED_LOCATION_RELEASE',host_library.resolve())]:
+        # A second SystemC 3.0.2 outside the pinned SDK, as a distribution package would install it.
+        # It is a byte-identical copy made here, so the negatives do not depend on the host; the
+        # version is the SAME, so version checks alone cannot catch it.
+        second=build/'second-systemc'; (second/'include').mkdir(parents=True); (second/'lib').mkdir()
+        for name in ('systemc','systemc.h','sysc','tlm','tlm.h','tlm_core','tlm_utils'):
+            source=SDK/'include'/name
+            (shutil.copytree if source.is_dir() else shutil.copy2)(source,second/'include'/name)
+        second_header=second/'include/systemc'
+        second_library=second/'lib/libsystemc.so.3.0.2'; shutil.copy2(SDK/'lib/libsystemc.so.3.0.2',second_library)
+        for name,property_name,path in [('configured-host-include','INTERFACE_INCLUDE_DIRECTORIES',second/'include'),
+                                        ('configured-host-library','IMPORTED_LOCATION_RELEASE',second_library)]:
             override=build/(name+'.cmake')
             override.write_text('find_package(SystemCCCI CONFIG REQUIRED)\n'
                 f'set_property(TARGET SystemC::systemc PROPERTY {property_name} "{path}")\n')
             expect(name,configure(build/name,'-DCMAKE_PROJECT_INCLUDE='+str(override)),'nonzero','KALAM_PIN_REFUSED')
-        # The host has the SAME 3.0.2 header version. Version checks alone cannot catch this.
-        includes=build/'host-headers'; includes.mkdir()
-        (includes/'systemc').symlink_to(host_header)
-        (includes/'sysc').symlink_to('/usr/include/sysc',target_is_directory=True)
         header_build=build/'compiled-host-headers'
-        success(configure(header_build,'-DCMAKE_CXX_FLAGS=-I'+str(includes)))
+        success(configure(header_build,'-DCMAKE_CXX_FLAGS=-I'+str(second/'include')))
         expect('compiled-host-headers',[args.cmake,'--build',header_build,'--parallel','2'],'nonzero','G1_HEADER_REFUSED')
         bad_headers=json.loads((header_build/'header-audit.json').read_text())
-        require(str(host_header.resolve()) in bad_headers['foreign_headers'],'negative did not actually select the host header')
+        require(str(second_header.resolve()) in bad_headers['foreign_headers'],'negative did not actually select the second header tree')
         report['host_header_negative']=bad_headers
-        for kind,source in [('systemc',host_library.resolve()),('cci',SDK/'lib/libcci.so.1.0.2')]:
+        for kind,source,soname in [('systemc',SDK/'lib/libsystemc.so.3.0.2','libsystemc.so.3.0'),
+                                   ('cci',SDK/'lib/libcci.so.1.0.2','libcci.so.1.0')]:
             foreign=build/('runtime-foreign-'+kind); foreign.mkdir()
-            if kind=='systemc':
-                library=foreign/'libsystemc.so.3.0'; library.symlink_to(source)
-            else:
-                library=foreign/'libcci.so.1.0'; shutil.copy2(source,library)
+            library=foreign/soname; shutil.copy2(source,library)
             env=dict(os.environ,LD_LIBRARY_PATH=str(foreign)+':'+str(SDK/'lib'))
             paths=linked_paths(command(['/usr/bin/ldd',exe],env=env).stdout)
             require(paths[kind]==str(library.resolve()),'negative runtime library was not selected')

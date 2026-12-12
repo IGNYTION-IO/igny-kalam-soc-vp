@@ -516,10 +516,22 @@ the actual endpoint; a fixed-port collision fails without fallback. Generic
 transport configuration contains only an address/port, not these CCI names.
 
 Wait-for-client attaches at a real initialized boot boundary, before the
-first executable instruction. An earlier connection sees not-ready state.
-With wait disabled, attachment requests the next safe boundary halt.
-Disconnect similarly latches a stop; clean owned patches/points before
-admitting a replacement client. Failed restore retains a failed stop.
+first executable instruction. Earlier connections wait in the listener
+backlog. Once the stop is ready for negotiation, the driver
+(`debug/kalam/gdb_driver.cpp`) passes the bound endpoint once to a ready
+callback its owner supplies, and writes nothing about it itself.
+`kalam-vp-sim` writes it to the file named by `--endpoint`, one line
+`127.0.0.1:<port>`, first to a new staging file of its own beside it and
+then renamed to `FILE`; a file it cannot write refuses the run, and only
+that staging file is removed. The runner (`vp/kalam_vp.py`) waits for
+that file, reads it whole as a regular file and announces
+`GDB_ENDPOINT 127.0.0.1:<port>`. Where it shows the simulator's own
+messages or result, it writes that token `GDB-ENDPOINT`.
+The runner currently requires wait-for-client.
+Loss during execution latches a stop. Loss while parked keeps the held
+stop, as does an interrupt byte received while parked. Clean owned
+patches and points before admitting a replacement client. Failed
+restoration retains the parked stop and blocks replacement.
 Reattach resets negotiation/caches, takes a fresh token and does not resume
 automatically. Explicit detach must not trigger the lost-client halt path.
 

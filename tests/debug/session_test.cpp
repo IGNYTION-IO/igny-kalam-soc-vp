@@ -146,6 +146,8 @@ int main() {
             check(reply(s,"QStartNoAckMode")=="OK","no-ack negotiation");
             s.feed(encode_frame("p1"));auto wire=s.take_output();check(wire.front()=='$',"no acknowledgments after negotiation");
             s.feed("-");check(s.take_output().empty(),"no-ack ignores nack");
+            s.feed("\3");t.tick();
+            check(t.halt_requests==0 && t.executed.empty(),"parked Ctrl-C does not arm a halt");
             auto resume=request(s,"c");check(resume.empty(),"continue waits");
             s.feed("\3");t.tick();check(drain(s).front().substr(0,3)=="T02" && t.executed.empty(),"out-of-frame Ctrl-C halt");
             auto changes=t.register_writes;s.feed("$P1=02000000#00");check(t.register_writes==changes,"bad checksum has no effect even in no-ack");
@@ -190,7 +192,7 @@ int main() {
                 check(reply(s,"Z0,4,4")=="OK","new patch after refused detach");
                 if(mismatch)t.memory[4]=0;
                 s.connection_lost();
-                check(s.closing()==close_reason::lost && t.halt_requests==1 && t.executed.empty(),
+                check(s.closing()==close_reason::lost && t.halt_requests==0 && t.executed.empty(),
                       "loss keeps the target parked");
                 if(mismatch) {
                     check(t.points.size()==1 && s.last_refusal().find("restore mismatch")!=std::string::npos &&
