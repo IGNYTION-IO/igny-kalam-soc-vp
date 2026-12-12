@@ -131,12 +131,13 @@ igny run tests/rtl/run_checks.py --build-dir "$(mktemp -u /tmp/kalam-rtl-XXXXXX)
 
 ## 8. Debug firmware with GDB
 
-Build the firmware with debug information, in its own directory. `EXTRA_CFLAGS` adds flags to the
-firmware build: `-g` adds the symbols, and `-Og` keeps the code close to the source so that
-stepping follows the lines:
+Build the `counters` demo with debug information, in its own directory. `EXTRA_CFLAGS` adds flags
+to the firmware build: `-g` adds the symbols, and `-Og` keeps the code close to the source so that
+stepping follows the lines. `DEMOS=counters` builds only that demo: at `-Og` the `registers` demo
+no longer fits the 1 KB instruction memory, and building all five stops with an error:
 
 ```sh
-igny run make -C fw BUILD="$BUILD/fw-debug" EXTRA_CFLAGS="-g -Og"
+igny run make -C fw BUILD="$BUILD/fw-debug" EXTRA_CFLAGS="-g -Og" DEMOS=counters
 ```
 
 In one terminal, run the firmware with `--gdb`:

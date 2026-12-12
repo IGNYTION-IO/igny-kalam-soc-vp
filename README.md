@@ -19,7 +19,8 @@ Verilator: today the core's adder and branch comparator, with more core blocks t
 Follow the [setup guide](docs/GETTING_STARTED.md) to install the tools with the `igny` CLI,
 clone the repository, build and test the prototype, and try the firmware demos. To run firmware
 with your own adder or branch comparator, continue with
-[Your core blocks inside the chip](docs/CORE_BLOCKS.md).
+[Your core blocks inside the chip](docs/CORE_BLOCKS.md). The [cheat sheet](docs/CHEATSHEET.md) has
+every command on one page.
 
 ## Try the demos
 
@@ -33,8 +34,9 @@ directly:
 PY="$HOME/Crucible/packages/igny_foundation_pkg_ubuntu_3.12.10.0/Python/bin/python3"
 ```
 
-The bottom line of the view shows the cycle, the eight pins (`on` or `off` for an LED, `in` for a
-button) and the time on the real chip. Text the firmware prints appears above it.
+The bottom line of the view draws the eight pins as lights (`●` a lit LED, `○` an LED that is off,
+`□` a button), then shows the cycle, the pins as text (`on`, `off`, `in`) and the time on the real
+chip. Text the firmware prints appears above it.
 
 **Toggle.** A light runs from LED 0 to LED 7 and back, then every LED flips twice. Just watch; it
 ends by itself after about ten seconds.

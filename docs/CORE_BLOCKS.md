@@ -33,7 +33,8 @@ in DKSF's kit:
   `model` value; with `views.alu_adder=shadow` the adder is checked first and named itself.
 
 First set up the shell, build the project and build the firmware demos: steps 3, 5 and 6 of
-[Getting started](GETTING_STARTED.md). Every command below runs from the repository root.
+[Getting started](GETTING_STARTED.md). Every command below runs from the repository root. The
+[cheat sheet](CHEATSHEET.md) has the commands on one page.
 
 ## 1. Write your block
 
