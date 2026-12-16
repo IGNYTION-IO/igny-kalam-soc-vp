@@ -2,7 +2,7 @@
 
 The SystemC CPU view in `kalam/cpu/views.hpp` implements the owner-side
 operations. The stopped values and refusal types in `kalam/cpu/debug.hpp`
-require only standard C++ and the ISA state types. Spec v1.2 governs the
+require only standard C++ and the ISA state types. Spec v1.2.1 governs the
 chip reset, hold and instruction behavior.
 
 Enable the gate before elaboration with `enable_debug_gate(reader, attach,

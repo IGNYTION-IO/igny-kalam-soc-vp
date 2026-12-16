@@ -6,7 +6,7 @@
 // Created     : 2026-11-14
 // Description : Counters functional core: 64-bit CYCLE and INSTRET.
 // =============================================================================
-// Counters functional core. Spec v1.1 section 7 (counters), CNT-01..CNT-06, CORE-11, CORE-13,
+// Counters functional core. Spec v1.2.1 section 7 (counters), CNT-01..CNT-06, CORE-11, CORE-13,
 // RST-01, RST-02 and the section 3 access rules. One implementation shared by the UT and LT views;
 // it knows no time, CPU, address or neighbour. The retirement it counts arrives in the shared
 // control frame (ctrl(c).retire, the retirement intent of the instruction that closes cycle c).
@@ -31,8 +31,7 @@ public:
     struct counter {
         std::uint64_t value = 0;
         std::uint32_t high_latch = 0;
-        bool latched = false;     // a _LO read has latched the high half since the last rst_n reset
-        bool conditional = false; // latched before a boot_hold period, not since (CNT-05)
+        bool latched = false; // a _LO receipt has committed since reset
     };
 
     // `desc` is the instance's generated bank descriptor; it outlives the core.

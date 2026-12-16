@@ -1,11 +1,11 @@
-# Kalam-SoC register contract — Spec v1.2
+# Kalam-SoC register contract — Spec v1.2.1
 
-`regmap.yaml` records the Spec v1.2 defaults: seven MMIO banks, 51 registers,
+`regmap.yaml` records the Spec v1.2.1 defaults: seven MMIO banks, 51 registers,
 Harvard memories, address decoding, SPI boot commands and configuration
 parameters. `generate.py` emits plain C++ bank descriptors, a firmware header
 and SV constants. `include/kalam/regs/bank.hpp` provides the shared storage
 and access engine; the IP core supplies computed values and effects.
-The default configuration is labelled **Kalam v1.2**. Non-default chip
+The default configuration is labelled **Kalam v1.2.1**. Non-default chip
 configurations must be labelled variants by the later generator and runner.
 
 The file uses JSON syntax, a subset of YAML 1.2, so the managed Python's
@@ -13,15 +13,12 @@ standard library reads it without another parser. Addresses are decimal
 integers; base plus offset gives each canonical register address. The address
 decoder also implements the source's aliases, not only canonical addresses.
 
-Spec v1.2 governs behavior. Its v1.2 title and change history identify the version;
-the PDF filenames and running headers are unversioned. The archive hash and the hashes of
-its three documents (Specification, Software Interface and Programming Guide, Architecture and
-Virtual Prototype) pin the source. The software guide gives the Specification precedence; the
-architecture document is a cross-check. The documents are not distributed here.
-
-Every register records fields, access, reset evidence, read/write effects and
-requirement references. `SPEC:8:p11` means section 8, PDF page 11. All 80
-numbered Spec v1.2 requirements appear in `requirements`; MAP-03 remains
+Spec v1.2.1 governs behavior. The standalone PDF is named
+`Kalam-SoC Specification v0.1.pdf` and its title block identifies v1.2.1.
+SWIG and Arch-VP are still v1.2, supplied in `Dksf-docs-v1.2.zip`. The archive
+hash and the three document hashes pin the sources. Source IDs in the map are
+used in requirement references. `SPEC:8:p11` means section 8, PDF page 11. All 84
+numbered Spec v1.2.1 requirements appear in `requirements`; MAP-03 remains
 explicitly undefined, while the other source requirements are specified.
 The VP architecture determines abstraction deviations and checking mechanisms.
 
@@ -35,10 +32,11 @@ permission to invent a value.
 - The chip reset synchronizer starts at zero. Both boot-hold synchronizer
   stages reset to one under synchronized reset (RST-04); once that reset
   releases, raw boot-hold propagates over two clocks. This is the only new
-  hardware requirement in v1.2; the 51 register layouts and resets are unchanged.
+  hardware requirement added by v1.2; the 51 register layouts and resets are unchanged.
 - CYCLE, INSTRET and both high-half latches reset to zero; HI before a LO read
   returns zero after `rst_n` reset. HI after a boot-only reload, before a new
-  LO snapshot, remains conditional under `Q-CNT05` (open point on CNT-05). `boot_hold` clears/stops both counters. LO returns the
+  LO snapshot, returns the retained latch (CNT-05). Hold clears and stops only
+  the live counters. LO returns the
   pre-increment low half and captures the high half of that same snapshot
   at the closing edge (CNT-04..06). Six internal reset states are explicit.
 - The chip-wide section 3 legend makes RO writes no-ops without a read side
@@ -74,23 +72,22 @@ acceptance. No student-port compatibility, ISA acceptance against supplied tests
 view is claimed.
 
 Run from the repository root with `igny run`. The
-source check needs the Kalam-SoC specification archive (`Dksf-docs-v1.2.zip`),
-which is not part of this repository; nothing else here, including the build and
-CTest, needs it:
+source check needs both the standalone Spec v1.2.1 PDF and the v1.2 companion archive.
+The build and CTest use the checked-in profile:
 
 ```sh
 igny run spec/check_regmap.py
 igny run spec/check_regmap.py --selftest
-igny run spec/check_sources.py --archive /path/to/Dksf-docs-v1.2.zip
+igny run spec/check_sources.py --archive /path/to/Dksf-docs-v1.2.zip \
+  --spec-pdf "/path/to/Kalam-SoC Specification v0.1.pdf"
 igny run spec/check_resets.py
 igny run spec/check_resets.py --selftest
 ```
 
 The structural checker rejects stale baseline labels, malformed fields,
 overlapping registers, wrong access rules, changed alias/decode behavior and
-invalid memory-size domains. The source checker reads the archive in memory,
-checks its complete hash and its three documents. It writes no source extraction
-and fails on missing or stale input.
+invalid memory-size domains. The source checker verifies the standalone PDF, the complete companion archive, and its
+SWIG and Arch-VP members. It writes no extracted source files and fails on missing or stale input.
 
 `check_resets.py` uses a separate SPEC-table transcription for 44 explicit
 stored-register resets, seven non-storage actions and six internal reset
@@ -99,20 +96,20 @@ under synchronized `rst_n`. Its mutation checks cover counter/latch/GPIO
 synchronizer/divider resets and both boot-hold stages and their reset source. `source_oracle.py` adds an independent transcription of all 51 register
 offsets, field widths/positions/access and resets, as well as access effects,
 parameter defaults/domains and the clarified behavior records. Its literal
-archive/SPEC pins prevent an internally consistent older archive from being
-relabeled v1.2. Emitters read only `regmap.yaml` and validated configuration;
+archive and PDF pins refuse superseded source bytes. Emitters read only `regmap.yaml` and validated configuration;
 the oracle is a guard, never a source of generated values.
 
 ## Generate and verify
 
 Run with `igny run`. These commands use only the standard
 library; compilation checks need the host C/C++ compiler and Verilator 5.052 from
-igny. The source archive is read in place without extraction.
+igny. Source documents are read in place without extraction.
 
 ```sh
 igny run spec/generate.py
 igny run spec/generate.py --check
 igny run spec/run_checks.py --archive /path/to/Dksf-docs-v1.2.zip \
+  --spec-pdf "/path/to/Kalam-SoC Specification v0.1.pdf" \
   --cxx /usr/bin/g++ --cc /usr/bin/gcc --verilator /path/to/managed/verilator
 igny run spec/tests/mutations.py --cxx /usr/bin/g++
 ```
@@ -148,7 +145,7 @@ source defaults. No unsupported variant silently falls back to those defaults.
 `configuration.resolve` is the shared build-time identity helper. Sort full
 names; serialize non-default chip values as `name=compact_json`, with JSON
 keys sorted, UTF-8, explicit types and no trailing newline. Prefix with
-`Spec v1.2\nkalam-config-1`, followed by one newline only when records exist.
+`Spec v1.2.1\nkalam-config-1`, followed by one newline only when records exist.
 The complete sorted inventory is a chip value, so adding an all-default IP
 changes identity. The full SHA-256 and canonical record list are saved in the
 manifest; eight hex digits serve only as display. Actual value/inventory
@@ -172,11 +169,11 @@ Construction leaves storage invalid; explicit `reset()` initializes only
 specified storage. The core resets its computed state separately. `peek`
 combines valid stored/computed bits, masks reserved bits and returns a typed
 result; WO reads are valid zero. It never creates/consumes receipts or clears
-flags. A core returns BLOCKED Q-CNT05 only for the affected HI history; after
-reset and after a fresh matching LO snapshot, that HI is specified again.
-This history belongs to the counter core, not the generic bank. `decode`
-checks operation/shape and classifies holes, subwords and contract errors;
-conditional computed-read status comes from `peek`. A hole means a successful
+flags. Before the first reset, the engine refuses the access as
+`access-before-reset` and increments `contract_errors`. Once initialized, the
+counter high halves are readable across boot hold. The computed-read status
+comes from `peek`.
+A hole means a successful
 zero/ignore access in the adapter. Peripheral debug writes are refused; debug
 reads must not enqueue effects. Byte/halfword/partial-enable peripheral traffic
 keeps MAP-03's undefined category.

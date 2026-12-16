@@ -21,16 +21,17 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--archive',required=True,type=Path)
+    parser.add_argument('--spec-pdf', required=True, type=Path)
     parser.add_argument('--cxx',default='g++')
     parser.add_argument('--cc',default='gcc')
     parser.add_argument('--verilator',required=True)
     args = parser.parse_args()
-    env = dict(os.environ, KALAM_TEST_CXX=args.cxx,KALAM_TEST_CC=args.cc,
-               KALAM_TEST_ARCHIVE=str(args.archive.resolve()))
+    env = dict(os.environ, KALAM_TEST_CXX=args.cxx, KALAM_TEST_CC=args.cc)
     python = [sys.executable,'-B']
     commands = [python+['spec/check_regmap.py','--selftest'],
                 python+['spec/check_resets.py','--selftest'],
-                python+['spec/check_sources.py','--archive',str(args.archive.resolve())],
+                python+['spec/check_sources.py', '--archive', str(args.archive.resolve()),
+                        '--spec-pdf', str(args.spec_pdf.resolve())],
                 python+['spec/generate.py','--check'],
                 python+['-m','unittest','discover','-s','spec/tests','-v'],
                 [args.verilator,'--lint-only','-Wall','-Wno-UNUSEDPARAM','rtl/pkg/kalam_regmap_pkg.sv']]

@@ -8,7 +8,7 @@
 # =============================================================================
 """Check a Kalam-SoC firmware ELF and turn it into the IMEM words the backdoor loader stages.
 
-Spec v1.2 MAP-04 (execution starts at 0x0000_0000), MAP-05 (memory sizes), MAP-07 (loads and
+Spec v1.2.1 MAP-04 (execution starts at 0x0000_0000), MAP-05 (memory sizes), MAP-07 (loads and
 stores cannot reach IMEM) and MEM-04 (memories reset to zero).
 
 The backdoor writes instruction memory only. Data memory starts at zero, so a segment that

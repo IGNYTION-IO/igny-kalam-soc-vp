@@ -1,4 +1,4 @@
-# Kalam RV32I instruction semantics — Spec v1.2
+# Kalam RV32I instruction semantics — Spec v1.2.1
 
 `iss.cpp` implements shared instruction semantics: the 37 RV32I forms plus
 Kalam's FENCE and halt rules. `include/kalam/cpu/views.hpp` adds SystemC UT
@@ -9,7 +9,7 @@ full IP integration, CX and supplied-ISA-test acceptance remain pending.
 Memory, counters and simulation control belong to their IP cores; this engine
 owns only the CPU's architectural registers, PC and halt state.
 
-Authority: Spec v1.2 CORE-01..13, KSB-01..04, MAP-04 and RST-01..03, with
+Authority: Spec v1.2.1 CORE-01..13, KSB-01..04, MAP-04 and RST-01..03, with
 the [RV32I 2.1 instruction semantics](https://docs.riscv.org/reference/isa/v20260120/unpriv/rv32.html)
 and [normative instruction encodings](https://docs.riscv.org/reference/isa/v20260120/unpriv/rv-32-64g.html).
 Kalam's stricter CORE-08/09/12 rules control FENCE and unsupported encodings.

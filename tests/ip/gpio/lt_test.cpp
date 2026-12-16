@@ -328,7 +328,7 @@ int sc_main(int argc, char** argv) {
         const auto s = js.str();
         for (const char* want :
              {"{\"instance\":\"tlm.gpio0\",\"ip\":\"gpio\",\"rung\":\"lt\"",
-              "\"config\":\"spec-default\",\"label\":\"Kalam v1.2\",\"config_sha256\":\"",
+              "\"config\":\"spec-default\",\"label\":\"Kalam v1.2.1\",\"config_sha256\":\"",
               "\",\"deviations\":[]", "\"reads\":2,\"writes\":1",
               "\"holes\":1", "\"undefined_accesses\":2", "\"contract_errors\":6",
               "\"model_faults\":0", "\"cancelled_by_reset\":0",

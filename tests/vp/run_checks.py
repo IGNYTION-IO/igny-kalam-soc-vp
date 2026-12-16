@@ -11,7 +11,7 @@
 
 Runs the blink and counters demos at the ut and lt presets on the real simulator, then a budget
 stop, a firmware failure and a model error, and checks every refusal: unknown and malformed
-presets, and ELF files that cannot run on Kalam-SoC (Spec v1.2 MAP-04, MAP-05, MAP-07, MEM-04).
+presets, and ELF files that cannot run on Kalam-SoC (Spec v1.2.1 MAP-04, MAP-05, MAP-07, MEM-04).
 
 Run with the managed Python, after configuring the project build (docs/GETTING_STARTED.md):
     python3 -I -B tests/vp/run_checks.py --build <configured build dir> --scratch <empty dir>

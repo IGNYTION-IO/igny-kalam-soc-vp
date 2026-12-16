@@ -7,7 +7,7 @@
 // Description : Counters functional core with the shared edge engine.
 // =============================================================================
 // Counters functional core and the shared edge engine, without SystemC.
-// Expected values are typed by hand from Spec v1.1 (section 7 counters table, CNT-01..CNT-06,
+// Expected values are typed by hand from Spec v1.2.1 (section 7 counters table, CNT-01..CNT-06,
 // CORE-11, CORE-13, RST-01, RST-02, section 3, MAP-03, MAP-06) and Kalam IP contract 3
 // (K2 admission, R8 d and h, Trace G').
 //
@@ -84,7 +84,6 @@ struct rig {
     }
 };
 
-std::string q(const access_result& a) { return a.question ? a.question : ""; }
 
 } // namespace
 
@@ -201,45 +200,23 @@ TEST_CASE("T11 R8 f, CNT-05, RST-02: boot_hold clears and stops both counters; c
     CHECK(!t.faults.first());
 }
 
-TEST_CASE("T11 R8 h, CNT-05: HI after a boot_hold reload, before a new LO, is BLOCKED") {
-    const std::uint64_t K = TWO32 + 20; // boot_hold during cycles K+1, K+2; runs from K+3
-    rig t(frame({{1, RUN}, {K + 1, HOLD}, {K + 3, RUN}}));
-    CHECK_EQ(t.read_ok(CYCLE_LO, TWO32 + 5), 4u); // latches high half 1
-    const auto b = t.r(CYCLE_HI, K + 3);
-    CHECK(b.outcome == access_outcome::blocked);
-    CHECK_EQ(q(b), std::string("Q-CNT05"));
-    CHECK_EQ(b.rdata, 0u);
-    CHECK(!t.e.debug_read(CYCLE_HI, 4, 0xF, K + 3).transferred);
-    CHECK(t.r(CYCLE_HI, K + 4).outcome == access_outcome::blocked); // no state change
-    // INSTRET_HI was never latched since reset: 0 under either reading, so it is specified.
-    CHECK_EQ(t.read_ok(INSTRET_HI, K + 5), 0u);
-    // A fresh LO snapshot makes the following HI specified again.
-    CHECK_EQ(t.read_ok(CYCLE_LO, K + 6), 3u);
-    CHECK_EQ(t.read_ok(CYCLE_HI, K + 7), 0u);
-    CHECK_EQ(t.e.stats().blocked_accesses, 2u);
-    CHECK_EQ(t.obs.count(t.obs.errors, "blocked"), 2u);
-    CHECK(!t.faults.first()); // blocked is not a fault
-}
-
-TEST_CASE("T11 R8 h, CNT-05: a half latched at the first boot_hold edge is conditional too") {
+TEST_CASE("CNT-05: both nonzero latched halves survive boot_hold until a new LO or reset") {
     const std::uint64_t K = TWO32 + 20;
-    rig t(frame({{1, RUN}, {K + 1, HOLD}, {K + 4, RUN}}));
-    // Case (b'): admitted in the first hold cycle; its latch lands on an edge where boot_hold
-    // applies, which is exactly the unspecified case.
-    CHECK_EQ(t.read_ok(INSTRET_LO, K + 1), 0u);
-    const auto b = t.r(INSTRET_HI, K + 4);
-    CHECK(b.outcome == access_outcome::blocked);
-    CHECK_EQ(q(b), std::string("Q-CNT05"));
-    CHECK_EQ(t.read_ok(CYCLE_HI, K + 5), 0u); // CYCLE was never latched
-    CHECK(!t.faults.first());
-}
-
-TEST_CASE("T11 CNT-05 conditional half is cleared by rst_n: CNT-04 zeroes both latches") {
-    const std::uint64_t K = TWO32 + 20;
-    rig t(frame({{1, RUN}, {K + 1, HOLD}, {K + 3, RUN}, {K + 5, RST}, {K + 6, RUN}}));
+    rig t(frame({{1, RET}, {K + 1, HOLD}, {K + 4, RUN}, {K + 10, RST}, {K + 11, RUN}}));
     CHECK_EQ(t.read_ok(CYCLE_LO, TWO32 + 5), 4u);
-    CHECK(t.r(CYCLE_HI, K + 3).outcome == access_outcome::blocked);
+    // A receipt admitted in the first hold cycle still carries that cycle's old value.
+    CHECK_EQ(t.read_ok(INSTRET_LO, K + 1), 20u);
+    CHECK_EQ(t.read_ok(CYCLE_HI, K + 4), 1u);
+    CHECK_EQ(t.read_ok(INSTRET_HI, K + 5), 1u);
+    const auto debug = t.e.debug_read(CYCLE_HI, 4, 0xF, K + 5);
+    CHECK(debug.transferred);
+    CHECK_EQ(t.read_ok(CYCLE_LO, K + 6), 2u);
     CHECK_EQ(t.read_ok(CYCLE_HI, K + 7), 0u);
+    CHECK_EQ(t.read_ok(INSTRET_HI, K + 8), 1u);
+    CHECK_EQ(t.read_ok(CYCLE_HI, K + 12), 0u);
+    CHECK_EQ(t.read_ok(INSTRET_HI, K + 13), 0u);
+    CHECK_EQ(t.e.stats().blocked_accesses, 0u);
+    CHECK(!t.faults.first());
 }
 
 // ---- closed form and the UT source ---------------------------------------------------------
@@ -249,8 +226,7 @@ struct null_sink final : output_sink {
     void emit(std::uint32_t, std::uint32_t) override {}
 };
 bool same(const counters::core::counter& a, const counters::core::counter& b) {
-    return a.value == b.value && a.high_latch == b.high_latch && a.latched == b.latched &&
-           a.conditional == b.conditional;
+    return a.value == b.value && a.high_latch == b.high_latch && a.latched == b.latched;
 }
 } // namespace
 
@@ -263,11 +239,14 @@ TEST_CASE("T10 advance_idle(n) equals n edges of step()") {
                 c->step(edge_input{1, RST, nullptr, 0, nullptr, nullptr}, sink);
                 for (std::uint64_t k = 2; k < 7; ++k)
                     c->step(edge_input{k, RET, nullptr, 0, nullptr, nullptr}, sink);
-                const R::read_receipt rc{0, 1, 7, (std::uint64_t{5} << 32) | 3};
+                const R::read_receipt rc{R::counters::CYCLE_LO, 1, 7, (std::uint64_t{5} << 32) | 3};
                 c->step(edge_input{7, RET, nullptr, 0, nullptr, &rc}, sink);
+                const R::read_receipt instret_receipt{R::counters::INSTRET_LO, 1, 8,
+                                                      (std::uint64_t{6} << 32) | 4};
+                c->step(edge_input{8, RET, nullptr, 0, nullptr, &instret_receipt}, sink);
             }
             a.advance_idle(37, s, nullptr);
-            for (std::uint64_t k = 8; k < 8 + 37; ++k)
+            for (std::uint64_t k = 9; k < 9 + 37; ++k)
                 b.step(edge_input{k, s, nullptr, 0, nullptr, nullptr}, sink);
             CHECK(same(a.cycle(), b.cycle()));
             CHECK(same(a.instret(), b.instret()));

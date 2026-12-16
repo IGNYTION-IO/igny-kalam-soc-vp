@@ -41,6 +41,27 @@ foreach(_block alu_adder br_cmp alu imm_gen)
   endif()
 endforeach()
 
+foreach(_block pc_unit regfile)
+  set(KALAM_RTL_SRC_${_block} "${CMAKE_CURRENT_SOURCE_DIR}/core/${_block}.sv"
+    CACHE STRING "Ordered SystemVerilog sources for ${_block}; empty omits the block")
+  if(NOT "${KALAM_RTL_SRC_${_block}}" STREQUAL "")
+    set(_target kalam_rtl_${_block})
+    add_library(${_target} STATIC)
+    target_compile_features(${_target} PUBLIC cxx_std_17)
+    target_include_directories(${_target} SYSTEM PUBLIC
+      "${VERILATOR_ROOT}/include" "${VERILATOR_ROOT}/include/vltstd")
+    kalam_verilate_core_block(${_target} "${_block}"
+      "${_kalam_rtl_waivers}" "${_kalam_rtl_package}" "--x-initial;unique" ${KALAM_RTL_SRC_${_block}})
+
+    add_executable(${_target}_test
+      "${CMAKE_CURRENT_SOURCE_DIR}/../tests/rtl/core_blocks/${_block}.cpp")
+    target_link_libraries(${_target}_test PRIVATE ${_target})
+    target_compile_options(${_target}_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME rtl_${_block} COMMAND ${_target}_test)
+    set_tests_properties(rtl_${_block} PROPERTIES LABELS rtl-core-blocks)
+  endif()
+endforeach()
+
 if(TARGET kalam_rtl_alu_adder AND TARGET kalam_rtl_br_cmp)
   add_executable(kalam_rtl_core_blocks_test
     "${CMAKE_CURRENT_SOURCE_DIR}/../tests/rtl/core_blocks/main.cpp")
@@ -58,3 +79,24 @@ if(TARGET kalam_rtl_alu OR TARGET kalam_rtl_imm_gen)
   add_test(NAME rtl_alu_imm COMMAND kalam_rtl_alu_imm_test)
   set_tests_properties(rtl_alu_imm PROPERTIES LABELS rtl-core-blocks)
 endif()
+
+foreach(_block decoder lsu)
+  set(KALAM_RTL_SRC_${_block} "${CMAKE_CURRENT_SOURCE_DIR}/core/${_block}.sv"
+    CACHE STRING "Ordered SystemVerilog sources for ${_block}; empty omits the block")
+  if(NOT "${KALAM_RTL_SRC_${_block}}" STREQUAL "")
+    set(_target kalam_rtl_${_block})
+    add_library(${_target} STATIC)
+    target_compile_features(${_target} PUBLIC cxx_std_17)
+    target_include_directories(${_target} SYSTEM PUBLIC
+      "${VERILATOR_ROOT}/include" "${VERILATOR_ROOT}/include/vltstd")
+    kalam_verilate_core_block(${_target} "${_block}"
+      "${_kalam_rtl_waivers}" "${_kalam_rtl_package}" "" ${KALAM_RTL_SRC_${_block}})
+
+    add_executable(${_target}_test
+      "${CMAKE_CURRENT_SOURCE_DIR}/../tests/rtl/core_blocks/${_block}.cpp")
+    target_link_libraries(${_target}_test PRIVATE ${_target})
+    target_compile_options(${_target}_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME rtl_${_block} COMMAND ${_target}_test)
+    set_tests_properties(rtl_${_block} PROPERTIES LABELS rtl-core-blocks)
+  endif()
+endforeach()

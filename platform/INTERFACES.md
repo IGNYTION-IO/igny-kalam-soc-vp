@@ -4,7 +4,7 @@ The platform supports backdoor-loaded UT and LT runs through the session
 below. The RTL integration sections describe the planned interfaces. See the
 [execution skeleton](README.md) for the platform composition.
 
-Authority: Spec v1.2 CORE-01..13, KSB-01..05, MEM-01..04, MAP-01..07,
+Authority: Spec v1.2.1 CORE-01..13, KSB-01..05, MEM-01..04, MAP-01..07,
 RST-01..03, TOP-03 and SIM-01. Existing register/configuration generators,
 the shared ISS and the IP library retain their responsibilities.
 

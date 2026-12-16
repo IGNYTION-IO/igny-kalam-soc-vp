@@ -2,7 +2,7 @@
 
 This subtree implements the all-stop GDB Remote Serial Protocol over a
 transport-independent RISC-V target. It contains no CPU implementation,
-simulation scheduler, image loader or application runner. Spec v1.2 is the
+simulation scheduler, image loader or application runner. Spec v1.2.1 is the
 current authority for the surrounding integration; this library implements
 the generic boundary of the design contract.
 

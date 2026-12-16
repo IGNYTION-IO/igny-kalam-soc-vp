@@ -14,7 +14,7 @@ import re
 from check_regmap import require
 
 NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*', re.ASCII)
-DOMAIN = 'Spec v1.2\nkalam-config-1'
+DOMAIN = 'Spec v1.2.1\nkalam-config-1'
 
 
 def compact(value):

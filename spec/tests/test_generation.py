@@ -78,7 +78,7 @@ int main() {
             result = subprocess.run(cmd, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             manifest = json.loads((Path(tmp) / 'spec/generated/manifest.json').read_text())
-            self.assertEqual(manifest['label'], 'Kalam v1.2')
+            self.assertEqual(manifest['label'], 'Kalam v1.2.1')
             self.assertFalse(manifest['variant'])
             self.assertEqual(subprocess.run(cmd + ['--check'], capture_output=True).returncode, 0)
             header = Path(tmp) / 'fw/kalam.h'

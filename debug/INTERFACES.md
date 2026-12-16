@@ -5,7 +5,7 @@ CPU binding. The reusable server, CPU binding and platform debug session
 are available. Runtime firmware loading and debugger startup through a
 runner require integration. The CPU binding exposes read-only memory access.
 
-Spec v1.2 governs the Kalam-SoC behavior. The
+Spec v1.2.1 governs the Kalam-SoC behavior. The
 [platform session interface](../platform/INTERFACES.md) describes
 composition, boot, execution budgets, settlement and reporting.
 

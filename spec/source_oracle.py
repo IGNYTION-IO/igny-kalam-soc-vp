@@ -6,15 +6,22 @@
 # Created     : 2026-11-13
 # Description : Independent spec transcription used only as a test oracle.
 # =============================================================================
-"""Independent SPEC v1.2 transcription, never an emitter input.
+"""Independent SPEC v1.2.1 transcription, never an emitter input.
 
-Tables: SPEC §§3,7–9 (pp3,9–14); behavior: CNT-04..06, CORE-08/12/13,
+Tables: SPEC §§3,7–9 (pp3–4,9–15); behavior: CNT-04..06, CORE-08/12/13,
 RST-01/02/04, GPIO-02, SPIM-03/05..07, SPIS-05..07, I2CM-05..07,
 I2CS-05..08. Changes require source review, not regeneration from regmap.
 """
 
 ARCHIVE = '9f3124dd0589ded44cc0a01b13fbe8b8a235060b3f1dee470e4b787c6954aa71'
-SPEC = '8aee1e9729e116a48b1c7c2a482f3d1f62893841d8c20bb669d439a6b8122cf3'
+SOURCES = {
+    'SPEC': ('Kalam-SoC Specification v0.1.pdf',
+             'fa6614cc86fd6af1f50a023a725573bfe05a14e8eb91ea19b8529a16887e09ec'),
+    'SWIG': ('Dksf-docs/Kalam-SoC Software Interface and Programming Guide.pdf',
+             '0a843bc7237fae8f595207b24912a61788ec9b19a08b4b91e8db1e315ab68a89'),
+    'ARCH-VP': ('Dksf-docs/Kalam-SoC Architecture and Virtual Prototype.pdf',
+                'aae07e989df0e773c97c0fdde72299e8b56d4ba0d0d85d67d07c0bbc7ffe29dc'),
+}
 
 # Physical defaults, independent of the profile that generation consumes.
 LAYOUT = [('gpio', 'gpio0', 'gpio', 0), ('counters', 'cnt0', 'counters', 1),
@@ -123,7 +130,7 @@ def expected_registers():
 BEHAVIOR = {
     'counters': dict(reset_value=0, high_latch_reset=0, high_before_low=0,
         high_before_low_scope='after_rst_n_reset',
-        boot_hold='clear_and_stop_cycle_and_instret',
+        boot_hold='clear_and_stop_cycle_and_instret', boot_hold_preserves_high_latches=True,
         first_run_clock='cycle_and_successful_retirement_start', lo_read='pre_increment_snapshot',
         high_latch='matching_pre_increment_snapshot_at_closing_edge', halted='cycle_increments_instret_stops'),
     'gpio': dict(input_sync_stages=2, input_sync_reset=0, input_zero_cycles_after_reset=2),
@@ -142,22 +149,37 @@ BEHAVIOR = {
         completion='idle_cpol_busy_clear_rxdata_load_rx_valid_set_on_same_edge',
         completion_with_rxdata_read='read_old_byte_store_new_byte_rx_valid_ends_set'),
     'spis': dict(cfg_cpha_bit=0, cfg_cpol_bit=1, cfg_effective='next_chip_select_falling_edge',
-        boot_hold_mode=0, boot_hold_preserves_cfg=True, host_write_vs_w1c='host_wrote_ends_set'),
+        boot_hold_mode=0, boot_hold_preserves_cfg=True, host_write_vs_w1c='host_wrote_ends_set',
+        miso_oe_change='third_rising_edge_including_pin_sample', shared_miso_min_deselect_clocks=3,
+        input_action='third_rising_edge_including_pin_sample', write_commit='last_sampling_sclk_action_edge',
+        miso_clear='chip_select_action_edges', cfg_sample='chip_select_fall_action_edge_including_same_edge_write'),
     'i2cm': dict(presc_bits=12, all_presc_values_legal=True, cmd_when_disabled='ignore', cmd_when_busy='ignore',
         legal_cmd_values=[1,2,4,8,24], other_cmd_combinations='ignore',
         txdata_when_busy='accept_sample_on_write_command_start', ctrl_presc_when_busy='ignore',
         period_clocks='4*(PRESC+1)', command_periods=dict(START=1, STOP=1, WRITE=9, READ=9),
-        extra_duration='slave_stretch_plus_up_to_3_input_sync_clocks',
+        command_periods_condition='presc_at_least_2_without_stretch',
+        quarter_2_start='later_of_presc_plus_1_after_quarter_1_start_and_third_rising_edge_after_scl_high_at_pin',
+        ack_error='write_loads_ack_bit_and_start_clears', nack_idle='hold_scl_low_until_next_command',
+        busy_set='cmd_write_edge', start_status='clear_ack_error_and_set_bus_active_on_cmd_write_edge',
+        stop_status='clear_bus_active_and_busy_on_last_quarter_end',
+        write_ack_sample='synchronized_sda_at_ack_quarter_2_start',
         presc_below_15_at_25mhz='legal_register_value_protocol_rate_outside_tested_i2c_spec'),
     'i2cs': dict(register_bits=8, pointer='byte_modulo_8_acknowledged', address_effective='next_start',
-        incomplete_byte='discard_on_start_or_stop_before_bit8', external_write_vs_w1c='master_wrote_ends_set'),
+        incomplete_byte='discard_on_start_or_stop_before_bit8', external_write_vs_w1c='master_wrote_ends_set',
+        input_action='two_flop_synchronizer_plus_edge_flop',
+        event_priority=['start', 'stop', 'scl_rise', 'scl_fall'], receive_commit='scl_fall_ending_bit_8',
+        addressed_clear='start_or_stop_action_edge',
+        transmit_capture='scl_fall_ending_previous_ack_including_same_edge_core_write',
+        sda_change='scl_fall_or_release_on_start_stop', address_sample='start_action_edge_including_same_edge_core_write'),
 }
 
 
 def check(data, require):
-    require(data['archive_sha256'] == ARCHIVE, 'independent Spec v1.2 archive pin changed')
-    require(next(s['sha256'] for s in data['sources'] if s['id'] == 'SPEC') == SPEC,
-            'independent Spec v1.2 document pin changed')
+    require(data['archive_sha256'] == ARCHIVE, 'independent SWIG/Arch-VP archive pin changed')
+    sources = data['sources']
+    require(len(sources) == len(SOURCES) and
+            {s['id']: (s['filename'], s['sha256']) for s in sources} == SOURCES,
+            'independent Spec v1.2.1 / companion document pins changed')
     rows = []
     for b in data['banks']:
         for r in b['registers']:
@@ -177,9 +199,7 @@ def check(data, require):
         ip_banks={ip:bank for bank, _, ip, _ in LAYOUT}, global_parameters={
             'soc.imem_bytes':'IMEM_BYTES', 'soc.dmem_bytes':'DMEM_BYTES', 'soc.clock_hz':'clock_hz'})),
         'generation profile changed without source/interface review')
-    require(len(data['open_questions']) == 1 and data['open_questions'][0]['id'] == 'Q-CNT05' and
-            data['open_questions'][0]['scope'] == 'counter_high_after_boot_hold_only_reload_before_new_low',
-            'conditional high-latch question missing or broadened')
+    require(data['open_questions'] == [], 'unexpected register-contract question')
     for bank in data['banks']:
         for reg in bank['registers']:
             b, r = bank['name'], reg['name']
@@ -195,9 +215,7 @@ def check(data, require):
             require(reg['read_effect_id'] == expected_read, label+': wrong read effect')
             require(reg['write_effect_id'] == reg['write_effect'] and reg['write_effect_id'].isidentifier(),
                     label+': wrong write effect annotation')
-            condition = (dict(question='Q-CNT05', condition='boot_hold_only_reload_without_new_low_snapshot')
-                         if b=='counters' and r.endswith('_HI') else None)
-            require(reg['conditional_read'] == condition, label+': wrong conditional read')
+            require(reg['conditional_read'] is None, label+': unexpected conditional read')
             binding = (dict(parameter='spis_mailbox_words', index=int(r[4:])) if b=='spis' and r.startswith('MBOX')
                        else dict(parameter='i2cs_register_count', index=int(r[3:])) if b=='i2cs' and r.startswith('REG')
                        else None)

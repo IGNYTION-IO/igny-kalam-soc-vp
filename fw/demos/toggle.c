@@ -7,7 +7,7 @@
 // Description : A light that runs across the eight GPIO LEDs and back, moved with OUT_TGL.
 // =============================================================================
 /* toggle: a light runs from GPIO0 to GPIO7 and back, then every LED flips twice.
- * Checks: GPIO-01, CNT-01. Spec v1.2; SWIG v1.1 section 5.
+ * Checks: GPIO-01, CNT-01. Spec v1.2.1; SWIG v1.1 section 5.
  *
  * All eight pins are outputs. Each step is one store to a set, clear or toggle register, so no
  * step reads OUT back:

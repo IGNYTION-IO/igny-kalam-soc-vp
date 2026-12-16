@@ -1,7 +1,7 @@
 # Run a program
 
 `vp/kalam_vp.py run` loads a firmware ELF into the virtual prototype and runs it until the firmware
-writes `EXIT` (Spec v1.2 SIM-01). It prints what the firmware wrote to `PUTC`, then one result line.
+writes `EXIT` (Spec v1.2.1 SIM-01). It prints what the firmware wrote to `PUTC`, then one result line.
 
 First build the project and the firmware demos (steps 5 and 6 of
 [Getting started](../docs/GETTING_STARTED.md)). Then, from the repository root:
@@ -170,7 +170,7 @@ The firmware built by `fw/Makefile` meets all of these.
 
 ## Limits
 
-- Only the Spec v1.2 default chip (1 KB IMEM, 256 B DMEM) and the `ut` and `lt` presets run.
+- Only the Spec v1.2.1 default chip (1 KB IMEM, 256 B DMEM) and the `ut` and `lt` presets run.
 - One debugger at a time, on `127.0.0.1` only. With `--gdb` the run always waits for a debugger
   before the first instruction.
 - Untimed runs slow down as they get longer; use `lt` for programs that run many cycles.

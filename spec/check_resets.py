@@ -18,7 +18,7 @@ import unittest
 from check_regmap import ContractError, load, require, validate
 
 
-# Separate transcription of Spec v1.2 pp9-14 and CNT-04/GPIO-02; never generated.
+# Separate transcription of Spec v1.2.1 pp9-14 and CNT-04/GPIO-02; never generated.
 SPEC_RESETS = {
     'gpio.OUT': 0, 'gpio.OE': 0, 'gpio.IN': 0,
     'counters.CYCLE_LO': 0, 'counters.CYCLE_HI': 0,
@@ -61,7 +61,7 @@ def check(data):
             'RST-04 boot-hold stages must reset to one')
     require(reset['boot_hold_sync_reset_control'] == 'synchronized_rst_n',
             'RST-04 reset must use synchronized rst_n')
-    print('Spec v1.2 RESET_MATCH: 44 specified, 0 unspecified, 7 non-storage; 6 internal reset states; RST-04 two boot-hold stages reset to one')
+    print('Spec v1.2.1 RESET_MATCH: 44 specified, 0 unspecified, 7 non-storage; 6 internal reset states; RST-04 two boot-hold stages reset to one')
 
 
 class Checks(unittest.TestCase):

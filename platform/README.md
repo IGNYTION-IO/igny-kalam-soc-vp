@@ -1,4 +1,4 @@
-# Kalam-SoC execution skeleton — Spec v1.2
+# Kalam-SoC execution skeleton — Spec v1.2.1
 
 This is the composition boundary for the shared RV32I engine's UT and LT
 views. It constructs `cpu0`, real CCI parameters, a single chip control frame
@@ -250,7 +250,7 @@ A stopped run with exit code zero is a SIM-01 pass; a stopped run with a
 nonzero code is a SIM-01 fail carrying all code bits. ISA halt, budget
 exhaustion and transport/model failure have distinct existing result fields
 and do not become a successful EXIT. A reset before the instruction erases
-the program under Spec v1.2; no boot replay or EXIT is invented.
+the program under Spec v1.2.1; no boot replay or EXIT is invented.
 
 ```sh
 igny run tests/platform/run_simctl_checks.py --build-dir /tmp/kalam-simctl-build

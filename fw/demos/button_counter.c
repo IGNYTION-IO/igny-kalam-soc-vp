@@ -7,7 +7,7 @@
 // Description : Count button presses on GPIO6 (up) and GPIO7 (down); show the count on GPIO0-4.
 // =============================================================================
 /* button_counter: three buttons and five LEDs.
- * Checks: GPIO-01, GPIO-02, SIM-01. Spec v1.2; SWIG v1.1 sections 5 and 8.
+ * Checks: GPIO-01, GPIO-02, SIM-01. Spec v1.2.1; SWIG v1.1 sections 5 and 8.
  *
  *   GPIO6  button "up":    the count goes up by one
  *   GPIO7  button "down":  the count goes down by one

@@ -1,6 +1,6 @@
 # Counters — datasheet
 
-**Kalam IP contract 3** · source: Kalam-SoC Specification, Spec v1.1 · rungs implemented: UT, LT
+**Kalam IP contract 3** · source: Kalam-SoC Specification, Spec v1.2.1 · rungs implemented: UT, LT
 (CX: not implemented; `abstraction = cx` is refused).
 
 **Specification IDs covered:** section 7 counters register table, CNT-01 to CNT-06, CORE-11,
@@ -40,7 +40,8 @@ reset it returns 0 (CNT-04).
 **Reset and `boot_hold`.** Reset (RST-01) sets both counters and both latched halves to 0
 (CNT-04). While `boot_hold` is applied (RST-02), both counters are held at 0 and do not count; they
 start on the first clock the core runs (CNT-05). A retirement reported under `boot_hold` loses to
-the hold.
+the hold. Both latched high halves remain readable and retain their last snapshot until a new
+`_LO` read updates the corresponding latch or `rst_n` clears both.
 
 ## Parameters
 
@@ -101,8 +102,8 @@ given no well-formed identity refuses it at end of elaboration and reports `conf
 | `register_reads`, `register_writes` | The same, per register |
 | `holes` | Register-less offsets accessed (MAP-06) |
 | `undefined_accesses` | Byte, halfword or partial-enable accesses (MAP-03) |
-| `blocked_accesses` | `_HI` reads BLOCKED on CNT-05 (Open items) |
-| `contract_errors` | Accesses that broke the bus contract |
+| `blocked_accesses` | Always 0. No counters behavior awaits clarification. |
+| `contract_errors` | Accesses that broke the bus contract, including `access-before-reset` |
 | `model_faults` | Internal consistency failures, and retirements reported outside a run at UT |
 | `cancelled_by_reset` | Accesses accepted in the first reset cycle and cancelled by the reset edge |
 | `lt_input_skew` | Always 0: the counters have no input port |
@@ -113,14 +114,14 @@ given no well-formed identity refuses it at end of elaboration and reports `conf
 
 | Requirement | Tests (`tests/ip/counters`) |
 | --- | --- |
-| Section 7 register table, CNT-04, RST-01 | `T1 CNT-04…`, `Datasheet registers section…`, `T11 CNT-05 conditional half is cleared by rst_n…` |
+| Section 7 register table, CNT-04, RST-01 | `T1 CNT-04…`, `Datasheet registers section…`, `CNT-05: both nonzero latched halves survive…` |
 | CNT-01, CNT-02, CORE-11, CORE-13 | `T2 CNT-01, CNT-02…`, `LT CNT-01, CNT-02…`, `T12 EXIT, CORE-13…` |
 | CNT-03, CNT-06, KSB-03 | `T3 CNT-06, CNT-03…`, `T3 CNT-03: each counter has its own latch` |
 | CNT-05, RST-02 | `T11 R8 f, CNT-05, RST-02…` |
-| Section 3 access rules, MAP-03, MAP-06 | `T4 section 3…`, `T4 MAP-06 and MAP-03…`, `C1.5' CNT-05 over TLM…` |
+| Section 3 access rules, MAP-03, MAP-06 | `T4 section 3…`, `T4 MAP-06 and MAP-03…`, `LT CNT-05…` |
 | Debug reads have no side effect (C1.6) | `T4 C1.6…` |
 | Reset cancels a pending latch (Trace G′, R8 d) | `T11 R8 d / Trace G'…` |
-| CNT-05 latched halves kept BLOCKED and narrow (R8 h) | `T11 R8 h…` (both cases), `C1.5' CNT-05 over TLM…`, `UT CNT-05…` |
+| CNT-05 retained high halves | `CNT-05: both nonzero latched halves survive…`, `LT CNT-05…`, `UT CNT-05…` |
 | Closed form equals edge-by-edge stepping | `T10 advance_idle(n)…` |
 | UT abstraction and its deviation | `T10 UT source…`, `UT A5…`, `UT-CYCLE-IS-INSTRET is reported once…`, `T7 UT vs LT…`, `UT: a retirement before reset…` |
 | Parameters checked and locked at end of elaboration | `T8 high_half_latch = false…`, `T8 C5.5…` |
@@ -128,12 +129,4 @@ given no well-formed identity refuses it at end of elaboration and reports `conf
 
 ## Open items
 
-**The latched halves under `boot_hold` (CNT-05).** This point awaits clarification of CNT-05.
-CNT-05 clears "both counters" while `boot_hold` is applied, and CNT-04 zeroes the latched halves at
-reset; the specification does not say whether `boot_hold` also clears the latched halves. So a
-`_HI` read is BLOCKED when its half was latched since the last reset and a `boot_hold` period has
-applied since, with no new `_LO` read after it. Such a read answers `TLM_GENERIC_ERROR_RESPONSE`,
-typed status `blocked` with the register bank's conditional ID `Q-CNT05`, an error diagnostic
-`blocked`, and changes nothing. Every other read is specified: a half never latched since reset
-reads 0 either way, and a fresh `_LO` read makes the following `_HI` read specified again. Firmware
-that reads `_LO` and then `_HI` never meets this case.
+None.

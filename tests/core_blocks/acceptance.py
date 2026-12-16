@@ -59,33 +59,68 @@ KIT_NOT_RUN = {
     'i2cm_regs': 'needs the I2C master on the platform',
 }
 
-BLOCKS = ('alu_adder', 'br_cmp')
-PORT = {'alu_adder': 'sum_o', 'br_cmp': 'taken_o'}
+# The blocks with selectable views: the December 5 Week 1 blocks, then the December 9 ALU (the
+# whole B6, whose adder is its own sub-block) and immediate generator (B4).
+BLOCKS = ('alu_adder', 'br_cmp', 'alu', 'imm_gen')
+PORT = {'alu_adder': 'sum_o', 'br_cmp': 'taken_o', 'alu': 'res_o', 'imm_gen': 'imm_o'}
 
-# RTL sources. Paths in `ours` are relative to the repository root, those in `kit` to the kit's
-# sc/ directory or absolute; None means the block's default reference source.
+
+def alu_sources(prefix, logic):
+    """The ALU's ordered sources: its top, then the adder, shifter, logic and slt sub-blocks."""
+    return [f'{prefix}/alu.sv', f'{prefix}/alu_adder.sv', f'{prefix}/alu_shifter.sv', logic,
+            f'{prefix}/alu_slt.sv']
+
+
+# RTL sources, and the blocks whose views each variant runs. Paths in `ours` are relative to the
+# repository root, those in `kit` to the kit's sc/ directory or absolute; a block left out uses its
+# default reference source on both sides.
 VARIANTS = {
-    'reference': {'ours': None, 'kit': None},
+    'reference': {'blocks': BLOCKS, 'ours': None, 'kit': None},
     'week1': {
+        'blocks': ('alu_adder', 'br_cmp'),
         'ours': {'alu_adder': ['rtl/core/week1/alu_adder.sv', 'tests/core_blocks/student/adder.sv'],
                  'br_cmp': ['rtl/core/week1/br_cmp.sv', 'tests/core_blocks/student/comparator.sv']},
         'kit': {'alu_adder': ['../rtl_ref/core/week1/alu_adder.sv', HERE / 'student/adder.sv'],
                 'br_cmp': ['../rtl_ref/core/week1/br_cmp.sv', HERE / 'student/comparator.sv']}},
     'planted': {
+        'blocks': BLOCKS,
         'ours': {'alu_adder': ['rtl/core/week1/alu_adder.sv', 'tests/core_blocks/planted/adder.sv'],
-                 'br_cmp': ['rtl/core/week1/br_cmp.sv', 'tests/core_blocks/planted/comparator.sv']},
+                 'br_cmp': ['rtl/core/week1/br_cmp.sv', 'tests/core_blocks/planted/comparator.sv'],
+                 'alu': alu_sources('rtl/core', 'tests/core_blocks/planted/alu_logic.sv'),
+                 'imm_gen': ['tests/core_blocks/planted/imm_gen.sv']},
         'kit': {'alu_adder': ['../rtl_ref/core/week1/alu_adder.sv', HERE / 'planted/adder.sv'],
-                'br_cmp': ['../rtl_ref/core/week1/br_cmp.sv', HERE / 'planted/comparator.sv']}},
+                'br_cmp': ['../rtl_ref/core/week1/br_cmp.sv', HERE / 'planted/comparator.sv'],
+                'alu': alu_sources('../rtl_ref/core', HERE / 'planted/alu_logic.sv'),
+                'imm_gen': [HERE / 'planted/imm_gen.sv']}},
 }
 
 
 def views_for(variant):
-    """The view settings run for each RTL source, as {block: view} (a block left out is model)."""
-    single = [{b: v} for b in BLOCKS for v in ('rtl', 'shadow')]
+    """The view settings run for each RTL source, as {block: view} (a block left out is model).
+    Every variant runs each of its blocks as rtl, then as shadow. The planted faults stop there;
+    the others add each pair of views of the ALU and its adder, then all their blocks as rtl and
+    all as shadow, and the reference RTL also runs every block as its model."""
+    blocks = VARIANTS[variant]['blocks']
+    single = [{b: v} for b in blocks for v in ('rtl', 'shadow')]
     if variant == 'planted':
         return single
-    both = [{b: v for b in BLOCKS} for v in ('rtl', 'shadow')]
-    return ([{}] if variant == 'reference' else []) + single + both
+    pairs = [{'alu': a, 'alu_adder': d} for a in ('rtl', 'shadow') for d in ('rtl', 'shadow')
+             if 'alu' in blocks]
+    every = [{b: v for b in blocks} for v in ('rtl', 'shadow')]
+    return ([{}] if variant == 'reference' else []) + single + pairs + every
+
+
+def kit_make_args(variant):
+    """The kit Makefile's RTL settings: every block's RTL view, from this variant's sources."""
+    return [f'RTL={" ".join(BLOCKS)}'] + [
+        f'SRC_{block}=' + ' '.join(str(f) for f in files)
+        for block, files in (VARIANTS[variant]['kit'] or {}).items()]
+
+
+def cmake_rtl_args(variant):
+    """dksf-vp's CMake RTL settings for this variant (the reference sources are the defaults)."""
+    return [f'-DKALAM_RTL_SRC_{block}=' + ';'.join(files)
+            for block, files in (VARIANTS[variant]['ours'] or {}).items()]
 
 
 def views_text(views):
@@ -136,21 +171,35 @@ def build_firmware(args, scratch):
 
 # ---- the kit's runs ------------------------------------------------------------------------------
 
+# Each number is a whole field, ended by the format's own next word; the firmware path is opaque.
+# The kit ends the line with ` (<detail>)` (sc/src/main.cpp), and no detail it writes contains a
+# parenthesis, so the detail is the last parenthesized text, wherever the path has parentheses.
 KIT_RESULT = re.compile(r'^KALAM_VP RESULT status=(\w+) code=0x([0-9a-fA-F]+) cycles=(\d+) '
-                        r'instret=(\d+).*?(?:\((.*)\))?$')
+                        r'instret=(\d+) firmware=.* \(([^()]*)\)$')
 DETAIL = re.compile(r'(?:core\.)?(\w+)\.(\w+) rtl=(0x[0-9a-fA-F]+) model=(0x[0-9a-fA-F]+) '
-                    r'at cycle (\d+), pc=(0x[0-9a-fA-F]+)')
+                    r'at cycle (\d+), pc=(0x[0-9a-fA-F]+)(?=[ )]|$)')
+# The kit's other result details that carry numbers: a CPU halt and a run out of cycles.
+KIT_HALT = re.compile(r'\bat pc=0x([0-9a-fA-F]+) insn=0x([0-9a-fA-F]+)(?=[ )]|$)')
+KIT_TIMEOUT = re.compile(r'no EXIT after (\d+) cycles')
+# The native width of each number either VP prints on a result line, as (bits, base): the width
+# of the variable it prints (kit sc/src board.h, gpio_counters.h, eklavya_core.h, core_blocks.h,
+# rtl_views.h; dksf-vp vp/kalam_vp.py and cpu/iss.cpp). Every such number is checked, also where
+# it is shown but not compared: a record with one outside its width is never a result that agrees.
+KIT_WIDTH = {'code': (32, 16), 'cycles': (64, 10), 'instret': (64, 10), 'budget': (63, 10),
+             'pc': (32, 16), 'insn': (32, 16), 'rtl': (64, 16), 'model': (64, 16),
+             'cycle': (64, 10)}
+OUR_WIDTH = {'exit': (64, 10), 'steps or cycles': (64, 10), 'instret': (64, 10),
+             'halt instret': (64, 10), 'budget': (63, 10), 'pc': (32, 16), 'rtl': (32, 16),
+             'model': (32, 16), 'cycle': (64, 10)}
 
 
 def build_kit(args, scratch, variant):
-    """The kit's VP with RTL views of both blocks, from this variant's sources, in scratch."""
+    """The kit's VP with RTL views of every block, from this variant's sources, in scratch."""
     need_tool('verilator')
     kit = scratch / f'kit-{variant}'
     shutil.copytree(args.kit, kit, ignore=shutil.ignore_patterns('build', 'out'))
     cmd = [args.make, '-C', kit / 'sc', f'SYSTEMC_HOME={args.systemc}', f'CXX={args.cxx}',
-           'RTL=alu_adder br_cmp']
-    for block, files in (VARIANTS[variant]['kit'] or {}).items():
-        cmd.append(f'SRC_{block}=' + ' '.join(str(f) for f in files))
+           *kit_make_args(variant)]
     rc, _ = run(cmd, log=scratch / f'kit-{variant}.log')
     binary = kit / 'sc' / 'build' / 'kalam_vp_rtl'
     if rc or not binary.is_file():
@@ -168,6 +217,27 @@ def kit_run(kit, binary, elf, views, max_cycles):
     return parse_kit(p.stdout)
 
 
+def native(text, bits, base=10):
+    """A number field's value if it fits an unsigned `bits`-bit number, else None. The digit count
+    is bounded before int() (as the runner's own decoder does), so int() never sees an oversized
+    field: Python refuses decimal text over 4,300 digits, and an equal out-of-range value on both
+    sides must not count as agreement."""
+    if text is None:
+        return None
+    digits = text[2:] if base == 16 and text[:2] in ('0x', '0X') else text
+    allowed = '0123456789abcdefABCDEF' if base == 16 else '0123456789'
+    width = len(f'{2 ** bits - 1:x}') if base == 16 else len(str(2 ** bits - 1))
+    if not digits or len(digits) > width or digits.strip(allowed):
+        return None
+    value = int(digits, base)
+    return value if value < 2 ** bits else None
+
+
+def outside(widths, fields):
+    """The names of the printed number fields ({name: text}) that do not fit their width."""
+    return [name for name, text in fields.items() if native(text, *widths[name]) is None]
+
+
 def split_lines(data):
     """Captured bytes as lines, each keeping its b'\\n'; only b'\\n' ends a line, so a b'\\r' stays
     in the console it belongs to."""
@@ -181,8 +251,8 @@ def shown(data):
 
 
 def line_text(line):
-    """A line without its b'\\n', as text. Result lines are ASCII; a line with any other byte keeps
-    it as \\xNN and so matches no result pattern."""
+    """A line without its b'\\n', as text, any non-UTF-8 byte kept as \\xNN. This only makes the
+    line readable; the result patterns decide what is valid, each number a whole bounded field."""
     return shown(line.removesuffix(b'\n'))
 
 
@@ -199,14 +269,28 @@ def parse_kit(stdout):
         console = console[:-1]
     status = {'PASS': 'PASS', 'FAIL': 'FAIL', 'TIMEOUT': 'BUDGET', 'SHADOW': 'SHADOW'}.get(
         result[1], result[1])
-    out = {'status': status, 'exit': int(result[2], 16), 'instret': int(result[4]),
-           'console': b''.join(console), 'text': result[0]}
+    detail = result[5]
+    fields = {'code': result[2], 'cycles': result[3], 'instret': result[4]}
+    out = {'status': status, 'exit': native(result[2], *KIT_WIDTH['code']),
+           'instret': native(result[4], *KIT_WIDTH['instret']), 'console': b''.join(console),
+           'text': result[0]}
+    # The numbers each result's detail must carry; a detail without them leaves them unset.
     if status == 'SHADOW':
-        d = DETAIL.search(result[5] or '')
+        d = DETAIL.search(detail)
         out['mismatch'] = d.groups() if d else None
+        fields.update(zip(('rtl', 'model', 'cycle', 'pc'),
+                          d.group(3, 4, 5, 6) if d else [None] * 4))
     if status == 'HALT':
-        h = re.search(r'\bat pc=0x([0-9a-fA-F]+)', result[5] or '')
-        out['pc'] = int(h[1], 16) if h else None
+        h = KIT_HALT.search(detail)
+        out['pc'] = native(h[1], *KIT_WIDTH['pc']) if h else None
+        fields.update(zip(('pc', 'insn'), h.group(1, 2) if h else [None] * 2))
+    if status == 'BUDGET':
+        t = KIT_TIMEOUT.fullmatch(detail)
+        fields['budget'] = t[1] if t else None
+    bad = outside(KIT_WIDTH, fields)
+    if bad:
+        return {'status': 'ERROR', 'text': f'{", ".join(bad)} missing or outside the native '
+                                           f'width: ' + result[0][:200]}
     return out
 
 
@@ -224,23 +308,22 @@ VIEW_UNAVAILABLE = re.compile(r'kalam-vp: REFUSED the platform did not admit the
                               r'CPU block view requires RTL: soc\.cpu0\.core\.(\w+)\.view')
 # The end of a result line: `preset=<p> (<name>) steps|cycles=N instret=N components: <c>=<level>
 # ...`, then the views if any, and nothing after (vp/kalam_vp.py).
-LEVELS = re.compile(r' preset=(\S+) \([^)]*\) (?:steps|cycles)=\S+ instret=\S+ '
+LEVELS = re.compile(r' preset=(\S+) \([^)]*\) (?:steps|cycles)=(\d+) instret=(\d+) '
                     r'components: (\S+=\S+(?: \S+=\S+)*)(?: views: \S+=\S+(?: \S+=\S+)*)?\Z')
 
 
 def levels(text):
     """The preset and the (component, level) pairs a result line ends with, or None."""
     m = LEVELS.search(text)
-    return (m[1], [tuple(pair.split('=', 1)) for pair in m[2].split()]) if m else None
+    return (m[1], [tuple(pair.split('=', 1)) for pair in m[4].split()]) if m else None
 
 
 def build_ours(args, scratch, variant):
     """A dksf-vp build directory configured with this variant's RTL sources."""
     build = scratch / f'build-{variant}'
     cmd = [args.cmake, '-S', args.root, '-B', build, f'-DCMAKE_MAKE_PROGRAM={args.make}',
-           f'-DCMAKE_CXX_COMPILER={args.cxx}', f'-DKALAM_PYTHON={args.python}']
-    for block, files in (VARIANTS[variant]['ours'] or {}).items():
-        cmd.append(f'-DKALAM_RTL_SRC_{block}=' + ';'.join(files))
+           f'-DCMAKE_CXX_COMPILER={args.cxx}', f'-DKALAM_PYTHON={args.python}',
+           *cmake_rtl_args(variant)]
     rc, _ = run(cmd, log=scratch / f'configure-{variant}.log')
     if rc:
         log = scratch / f'configure-{variant}.log'
@@ -272,20 +355,36 @@ def parse_ours(stdout, stderr, code):
     if m:
         out = {'status': m[1], 'code': code, 'console': b''.join(lines[:-1]),
                'text': m[0], 'stream': 'stdout'}
-        e = re.match(r' exit=(\d+)', m[2])
+        # The numbers each result must carry; one the line does not carry is left unset.
+        fields = {}
+        e = re.match(r' exit=(\d+) ', m[2])
         if e:
-            out['exit'] = int(e[1])
-        n = re.search(r'\binstret=(\d+)', m[2])
+            out['exit'] = native(e[1], *OUR_WIDTH['exit'])
+        if m[1] in ('PASS', 'FAIL'):
+            fields['exit'] = e[1] if e else None
+        # The run's counts: the line's tail, each a whole decimal field.
+        n = LEVELS.search(m[0])
         if n:
-            out['instret'] = int(n[1])
+            out['instret'] = native(n[3], *OUR_WIDTH['instret'])
+        fields.update(zip(('steps or cycles', 'instret'), n.group(2, 3) if n else [None] * 2))
+        if m[1] == 'BUDGET':
+            b = re.match(r' no EXIT within --max-cycles (\d+) ', m[2])
+            fields['budget'] = b[1] if b else None
         if m[1] == 'SHADOW':
             d = DETAIL.search(m[2])
             out['mismatch'] = d.groups() if d else None
+            fields.update(zip(('rtl', 'model', 'cycle', 'pc'),
+                              d.group(3, 4, 5, 6) if d else [None] * 4))
         if m[1] == 'HALT':
             # The halt's own fields lead the line: `HALT cause=<cause> pc=0x<8 hex> instret=N`.
             h = re.match(r' cause=(\S+) pc=0x([0-9a-fA-F]{8}) instret=(\d+) ', m[2])
             out['cause'], out['pc'], out['instret'] = \
-                (h[1], int(h[2], 16), int(h[3])) if h else (None, None, None)
+                (h[1], native(h[2], *OUR_WIDTH['pc']), native(h[3], *OUR_WIDTH['halt instret'])) \
+                if h else (None, None, None)
+            fields.update(zip(('pc', 'halt instret'), h.group(2, 3) if h else [None] * 2))
+        # Checked by compare(): a field missing or outside its width never agrees, even one that
+        # is not compared.
+        out['outside'] = outside(OUR_WIDTH, fields)
         return out
     early = [OUR_RESULT.match(line) for line in shown(stderr).split('\n')]
     early = [m for m in early if m and m[1] in ('REFUSED', 'ERROR')]
@@ -321,6 +420,9 @@ def compare(ours, kit, views, preset):
         return f'result {ours["status"]}, the kit {kit["status"]}'
     if ours.get('code') != RUNNER_CODE.get(ours['status']):
         return f'runner exit status {ours.get("code")} for {ours["status"]}'
+    if ours.get('outside'):
+        return (f'{", ".join(ours["outside"])} missing or outside the native width: '
+                f'{ours["text"][:200]}')
     # The run must have been made at the row's level: the runner's result line ends with the
     # preset it ran and the level of each component, and the CPU (soc.cpu0, exactly once) must
     # be at the row's level.
@@ -335,15 +437,17 @@ def compare(ours, kit, views, preset):
                 return f'{key} {ours.get(key)!r} at the halt, the kit {kit.get(key)!r}'
     if kit['status'] in ('PASS', 'FAIL'):
         for key in ('exit', 'instret', 'console'):
-            if ours.get(key) != kit.get(key):
+            if ours.get(key) is None or ours.get(key) != kit.get(key):
                 return f'{key} {ours.get(key)!r}, the kit {kit.get(key)!r}'
     if kit['status'] == 'SHADOW':
         o, k = ours.get('mismatch'), kit.get('mismatch')
         if not o or not k:
             return 'a mismatch line without the block, port, values and pc'
         # Block, port, the two values and pc must agree; the cycle numbers count differently.
-        if (o[0], o[1], int(o[2], 16), int(o[3], 16), int(o[5], 16)) != \
-                (k[0], k[1], int(k[2], 16), int(k[3], 16), int(k[5], 16)):
+        named = ((2, 'rtl'), (3, 'model'), (5, 'pc'))
+        mine = (o[0], o[1], *(native(o[i], *OUR_WIDTH[name]) for i, name in named))
+        theirs = (k[0], k[1], *(native(k[i], *KIT_WIDTH[name]) for i, name in named))
+        if None in mine or None in theirs or mine != theirs:
             return f'mismatch {o}, the kit {k}'
         if views.get(o[0]) != 'shadow' or o[1] != PORT[o[0]]:
             return f'mismatch names {o[0]}.{o[1]}, which is not a shadowed block\'s output'

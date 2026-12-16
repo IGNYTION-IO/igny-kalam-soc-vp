@@ -24,14 +24,14 @@ class IdentityTests(unittest.TestCase):
 
     def test_default_and_all_default_added_instance_golden(self):
         self.assertFalse(self.defaults['canonical'].endswith('\n'))
-        self.assertEqual(self.defaults['canonical'], 'Spec v1.2\nkalam-config-1')
-        self.assertEqual(self.defaults['config_sha256'], '31204429221fb132cdc5788ec0886decdcebeaeabfd5829eba6ea1e77aa43026')
+        self.assertEqual(self.defaults['canonical'], 'Spec v1.2.1\nkalam-config-1')
+        self.assertEqual(self.defaults['config_sha256'], '0a6fa781a11251e92f77939f2ca63ad67dd41fce4369a563030a2b4e8cb2ca80')
         records = copy.deepcopy(self.defaults['values']['soc.instances'])
         records.append(dict(name='soc.spim1', ip='spi_master', slot=6))
         result = resolve(self.data, {'parameters':{'soc.instances':records}})
         self.assertTrue(result['variant'])
-        self.assertEqual(result['config_sha256'], 'fac1fdd95ffe8bdffbee327191a11541bc1829112c8e09bdbf6e5bad37f55f17')
-        self.assertEqual(result['label'], 'Kalam v1.2 variant fac1fdd9')
+        self.assertEqual(result['config_sha256'], 'f1cae43427c3a567d3d4c13e50e95b6a5717eb28dc08315f04b455e620e847be')
+        self.assertEqual(result['label'], 'Kalam v1.2.1 variant f1cae434')
         self.assertEqual(len(result['records']), 1)
         self.assertTrue(result['records'][0].startswith('soc.instances='))
         self.assertFalse(result['canonical'].endswith('\n'))
@@ -56,7 +56,7 @@ class IdentityTests(unittest.TestCase):
             '{"ip":"spi_master","name":"soc.spim1","slot":6},'
             '{"ip":"spi_slave","name":"soc.spis0","slot":3}]',
         ]
-        expected_canonical = 'Spec v1.2\nkalam-config-1\n' + '\n'.join(expected_records)
+        expected_canonical = 'Spec v1.2.1\nkalam-config-1\n' + '\n'.join(expected_records)
         # Reverse parameter insertion, instance order and object-key insertion too.
         reordered = [dict(slot=r['slot'], name=r['name'], ip=r['ip']) for r in reversed(records)]
         for params in [dict([('soc.instances', records), ('soc.dmem_bytes', 512)]),
@@ -66,8 +66,8 @@ class IdentityTests(unittest.TestCase):
                 self.assertEqual(result['records'], expected_records)
                 self.assertEqual(result['canonical'], expected_canonical)
                 self.assertEqual(result['config_sha256'],
-                    '4d79a7df0f87e83fd1c96b4251d5f9746241b39ce21e01f0b44ff4e986fdfd5e')
-                self.assertEqual(result['label'], 'Kalam v1.2 variant 4d79a7df')
+                    'fceac09ae116346ca56dd1724721246d08a4aac8f0bad82de0df751f1e2d42f0')
+                self.assertEqual(result['label'], 'Kalam v1.2.1 variant fceac09a')
                 self.assertTrue(result['variant'])
 
     def test_three_non_default_records_golden(self):
@@ -93,10 +93,10 @@ class IdentityTests(unittest.TestCase):
         params = {'soc.instances': list(reversed(records)), 'soc.dmem_bytes': 512, 'soc.imem_bytes': 512}
         result = resolve(self.data, {'parameters': params})
         self.assertEqual(result['records'], expected_records)
-        self.assertEqual(result['canonical'], 'Spec v1.2\nkalam-config-1\n' + '\n'.join(expected_records))
+        self.assertEqual(result['canonical'], 'Spec v1.2.1\nkalam-config-1\n' + '\n'.join(expected_records))
         self.assertEqual(result['config_sha256'],
-                         'e95f9fd4f6979fab4e97879462678b7c962678a9413c6ef3c27efbb908905789')
-        self.assertEqual(result['label'], 'Kalam v1.2 variant e95f9fd4')
+                         'a306915939bd2d4069810eb012051137aabad47c69408f4a9dbf4b4cb45e9d06')
+        self.assertEqual(result['label'], 'Kalam v1.2.1 variant a3069159')
         self.assertTrue(result['variant'])
 
     def test_remove_move_memory_and_simulation(self):

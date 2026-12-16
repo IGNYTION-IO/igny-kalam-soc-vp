@@ -19,7 +19,7 @@ public:
     using settler = std::function<void(std::uint64_t, const sc_core::sc_time&)>;
     execution_domain(std::uint64_t hz, std::uint64_t quantum) : quantum_(quantum) {
         const auto second = sc_core::sc_time(1, sc_core::SC_SEC).value();
-        if (hz != 25000000 || second % hz != 0) throw std::invalid_argument("clock_hz: admitted Spec v1.2 value is 25000000 with exact tick period");
+        if (hz != 25000000 || second % hz != 0) throw std::invalid_argument("clock_hz: admitted Spec v1.2.1 value is 25000000 with exact tick period");
         if (!quantum) throw std::invalid_argument("quantum_cycles must be positive");
         period_ = sc_core::sc_time::from_value(second / hz);
     }
@@ -152,7 +152,7 @@ public:
     cpu::view cpu0;
     skeleton(sc_core::sc_module_name name, cpu::rung kind)
         : sc_module(name), domain(clock_hz.get_value(), quantum_cycles.get_value()), cpu0("cpu0", kind, domain) {
-        ip::describe_param(clock_hz, {"spec", "Spec v1.2 timing", "ut,lt", "mirrored", "chip clock frequency", "25000000"});
+        ip::describe_param(clock_hz, {"spec", "Spec v1.2.1 timing", "ut,lt", "mirrored", "chip clock frequency", "25000000"});
         ip::describe_param(quantum_cycles, {"sim", "VP", "ut,lt", "model-only", "maximum CPU lead in clocks", "positive unsigned integer"});
     }
 protected:

@@ -27,12 +27,12 @@ Instance `soc.i2cm0`, base 0x20000400, window 256 bytes. Generated from the regi
 
 | Offset | Register | Access | Reset | Fields | References |
 | --- | --- | --- | --- | --- | --- |
-| 0x00 | CTRL | RW | 0x00000000 | EN[0:0] RW | SPEC:9:p12-13,SPEC:3:p3,I2CM-06 |
-| 0x04 | PRESC | RW | 0x0000003E | PRESCALER[11:0] RW | SPEC:9:p12-13,SPEC:3:p3,I2CM-06 |
-| 0x08 | CMD | WO | none (no storage) | START[0:0] WO, STOP[1:1] WO, WRITE[2:2] WO, READ[3:3] WO, NACK[4:4] WO | SPEC:9:p12-13,I2CM-04,SPEC:3:p3,I2CM-05,I2CM-07 |
-| 0x0C | TXDATA | RW | 0x00000000 | DATA[7:0] RW | SPEC:9:p12-13,SPEC:3:p3,I2CM-06 |
-| 0x10 | RXDATA | RO | 0x00000000 | DATA[7:0] RO | SPEC:9:p12-13,SPEC:3:p3 |
-| 0x14 | STATUS | RO | 0x00000000 | BUSY[0:0] RO, ACK_ERR[1:1] RO, BUS_ACTIVE[2:2] RO | SPEC:9:p12-13,I2CM-03,I2CM-04,SPEC:3:p3 |
+| 0x00 | CTRL | RW | 0x00000000 | EN[0:0] RW | SPEC:9:p13,SPEC:3:p3,I2CM-06 |
+| 0x04 | PRESC | RW | 0x0000003E | PRESCALER[11:0] RW | SPEC:9:p13,SPEC:3:p3,I2CM-06 |
+| 0x08 | CMD | WO | none (no storage) | START[0:0] WO, STOP[1:1] WO, WRITE[2:2] WO, READ[3:3] WO, NACK[4:4] WO | SPEC:9:p13,I2CM-04,SPEC:3:p3,I2CM-05,I2CM-07 |
+| 0x0C | TXDATA | RW | 0x00000000 | DATA[7:0] RW | SPEC:9:p13,SPEC:3:p3,I2CM-06 |
+| 0x10 | RXDATA | RO | 0x00000000 | DATA[7:0] RO | SPEC:9:p13,SPEC:3:p3 |
+| 0x14 | STATUS | RO | 0x00000000 | BUSY[0:0] RO, ACK_ERR[1:1] RO, BUS_ACTIVE[2:2] RO | SPEC:9:p13,I2CM-03,I2CM-04,SPEC:3:p3 |
 <!-- registers:end -->
 
 Access rules (section 3): a `CMD` read returns 0. A write to `RXDATA` or `STATUS` is ignored and has

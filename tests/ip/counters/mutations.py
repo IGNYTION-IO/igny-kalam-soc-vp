@@ -28,10 +28,8 @@ CV = "ip/counters/src/counters_views.cpp"
 
 STEP_TICK = "        if (source_ == cycle_source::every_clock || in.ctrl.retire) ++next_cycle.value;"
 IDLE_TICK = "    if (source_ == cycle_source::every_clock || ctrl.retire) cycle_.value += n;"
-STEP_HOLD = ("        for (counter* c : {&next_cycle, &next_instret}) {\n"
-             "            c->value = 0;\n            if (c->latched) c->conditional = true;")
-IDLE_HOLD = ("        for (counter* c : {&cycle_, &instret_}) {\n"
-             "            c->value = 0;\n            if (c->latched) c->conditional = true;")
+STEP_HOLD = "        next_cycle.value = 0;\n        next_instret.value = 0;"
+IDLE_HOLD = "        cycle_.value = 0;\n        instret_.value = 0;"
 
 # name -> list of (file, old, new); `old` must occur exactly once in the file.
 MUTANTS = {
@@ -53,25 +51,14 @@ MUTANTS = {
         (C, "        if (in.ctrl.retire) ++next_instret.value;", "        ++next_instret.value;"),
         (C, "    if (ctrl.retire) instret_.value += n;", "    instret_.value += n;")],
     "boot-hold-does-not-clear-counters (CNT-05)": [
-        (C, STEP_HOLD, STEP_HOLD.replace("            c->value = 0;\n", "")),
-        (C, IDLE_HOLD, IDLE_HOLD.replace("            c->value = 0;\n", ""))],
-    "boot-hold-clears-latches (CNT-05 decided by guess: 0)": [
-        (C, STEP_HOLD, STEP_HOLD.replace("if (c->latched) c->conditional = true;",
-                                         "c->high_latch = 0;\n            c->latched = false;")),
-        (C, IDLE_HOLD, IDLE_HOLD.replace("if (c->latched) c->conditional = true;",
-                                         "c->high_latch = 0;\n            c->latched = false;"))],
-    "boot-hold-keeps-latches (CNT-05 decided by guess: stale)": [
-        (C, STEP_HOLD, STEP_HOLD.replace("if (c->latched) c->conditional = true;", "(void)c;")),
-        (C, IDLE_HOLD, IDLE_HOLD.replace("if (c->latched) c->conditional = true;", "(void)c;"))],
-    "conditional-hi-returns-latch (CNT-05, R8 h)": [
-        (C, "        if (c.conditional)\n", "        if (false && c.conditional)\n")],
-    "unlatched-half-blocked-too (CNT-05 broadened)": [
-        (C, STEP_HOLD, STEP_HOLD.replace("if (c->latched) c->conditional = true;",
-                                         "c->conditional = true;")),
-        (C, IDLE_HOLD, IDLE_HOLD.replace("if (c->latched) c->conditional = true;",
-                                         "c->conditional = true;"))],
-    "fresh-lo-does-not-resolve (CNT-05)": [
-        (C, "        latch->conditional = false;\n", "")],
+        (C, STEP_HOLD, "        (void)next_cycle;"),
+        (C, IDLE_HOLD, "        (void)cycle_;")],
+    "boot-hold-clears-latches-on-step (CNT-05)": [
+        (C, STEP_HOLD, STEP_HOLD + "\n        next_cycle.high_latch = 0;\n        next_instret.high_latch = 0;")],
+    "boot-hold-overwrites-instret-latch-on-step (CNT-05)": [
+        (C, STEP_HOLD, "        next_instret.high_latch = high(next_instret.value);\n" + STEP_HOLD)],
+    "boot-hold-clears-latches-on-idle (CNT-05)": [
+        (C, IDLE_HOLD, IDLE_HOLD + "\n        cycle_.high_latch = 0;\n        instret_.high_latch = 0;")],
     "reset-keeps-latches (CNT-04, R8 d)": [
         (C, "        cycle_ = counter{};\n        instret_ = counter{};",
          "        cycle_.value = 0;\n        instret_.value = 0;")],

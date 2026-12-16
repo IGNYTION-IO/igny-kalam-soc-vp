@@ -7,9 +7,9 @@
 // Description : Counters untimed and loosely timed views.
 // =============================================================================
 // Counters UT and LT views: LT access timing with and without temporal decoupling, settle at the
-// edge that closes an EXIT store (T12, CORE-13), the CNT-05 BLOCKED response over TLM, UT
+// edge that closes an EXIT store (T12, CORE-13), the CNT-05 latch retention over TLM, UT
 // retirement and its declared deviation, UT vs LT equivalence, parameters, statistics.
-// Expected values are typed by hand from Spec v1.1 (CNT-01..CNT-06, CORE-11, CORE-13, RST-02).
+// Expected values are typed by hand from Spec v1.2.1 (CNT-01..CNT-06, CORE-11, CORE-13, RST-02).
 #include "../common/bus.hpp"
 #include "../common/check.hpp"
 #include "../common/manifest_identity.hpp"
@@ -129,18 +129,19 @@ struct exit_bench final : lt_bench {
 
 // CNT-05 over TLM: a latched half, a boot_hold reload, then HI before a new LO.
 struct q2_bench final : lt_bench {
-    initiator::result blocked{}, write_ro{};
+    static constexpr auto hold = TWO32 + 10;
+    initiator::result retained{}, write_ro{};
     std::uint32_t lo = 0, hi_after_lo = 0;
     explicit q2_bench(sc_module_name n)
-        : lt_bench(n, make_frame({{1, RUN}, {10, HOLD}, {12, RUN}})) {
+        : lt_bench(n, make_frame({{1, RUN}, {hold, HOLD}, {hold + 2, RUN}})) {
         SC_THREAD(script);
     }
     void script() {
-        cpu.read(CYCLE_LO, at_edge(5));
-        blocked = cpu.access(tlm::TLM_READ_COMMAND, CYCLE_HI, 0, at_edge(13));
-        write_ro = cpu.access(tlm::TLM_WRITE_COMMAND, CYCLE_LO, 0x55, at_edge(14));
-        lo = cpu.read(CYCLE_LO, at_edge(15));
-        hi_after_lo = cpu.read(CYCLE_HI, at_edge(16));
+        cpu.read(CYCLE_LO, at_edge(TWO32 + 5));
+        retained = cpu.access(tlm::TLM_READ_COMMAND, CYCLE_HI, 0, at_edge(hold + 3));
+        write_ro = cpu.access(tlm::TLM_WRITE_COMMAND, CYCLE_LO, 0x55, at_edge(hold + 4));
+        lo = cpu.read(CYCLE_LO, at_edge(hold + 5));
+        hi_after_lo = cpu.read(CYCLE_HI, at_edge(hold + 6));
     }
 };
 
@@ -178,7 +179,7 @@ struct ut_instret_only final : ut_bench {
 
 struct ut_q2 final : ut_bench {
     std::uint32_t lo = 0, hi = 0;
-    initiator::result blocked{};
+    initiator::result retained{};
     explicit ut_q2(sc_module_name n) : ut_bench(n) { SC_THREAD(script); }
     void script() {
         cnt0->reset();
@@ -187,7 +188,7 @@ struct ut_q2 final : ut_bench {
         hi = rd(INSTRET_HI).data;
         cnt0->set_boot_hold(true);
         cnt0->set_boot_hold(false);
-        blocked = rd(INSTRET_HI);
+        retained = rd(INSTRET_HI);
     }
 };
 
@@ -267,16 +268,16 @@ int sc_main(int argc, char** argv) {
         CHECK_EQ(ex.cycle_at_31, 30u);
         CHECK_EQ(ex.instret_at_31, 1u);
     });
-    add_case("C1.5' CNT-05 over TLM: error response and a typed blocked status", [&] {
-        CHECK(q2.blocked.response == tlm::TLM_GENERIC_ERROR_RESPONSE);
-        CHECK(q2.blocked.status.result == cat::blocked);
-        CHECK_EQ(q2.blocked.status.question, std::string("Q-CNT05"));
+    add_case("LT CNT-05: HI remains readable after boot_hold", [&] {
+        CHECK(q2.retained.response == tlm::TLM_OK_RESPONSE);
+        CHECK(q2.retained.status.result == cat::ok);
+        CHECK_EQ(q2.retained.data, 1u);
         CHECK(q2.write_ro.response == tlm::TLM_OK_RESPONSE); // section 3: RO write ignored
         CHECK(q2.write_ro.status.result == cat::ok);
         CHECK_EQ(q2.lo, 3u);
         CHECK_EQ(q2.hi_after_lo, 0u);
         CHECK(!q2.faults.first());
-        CHECK(has(stats_of(*q2.cnt0), "\"blocked_accesses\":1"));
+        CHECK(has(stats_of(*q2.cnt0), "\"blocked_accesses\":0"));
     });
     add_case("UT A5: CYCLE and INSTRET count retirements; accesses count nothing", [&] {
         const std::vector<std::uint32_t> want{0, 5, 5, 5, 0, 2, 2};
@@ -292,12 +293,12 @@ int sc_main(int argc, char** argv) {
         CHECK(uti.cnt0->deviations().empty()); // INSTRET means the same at every rung
         CHECK(dec.cnt0->deviations().empty());  // LT counts every clock
     });
-    add_case("UT CNT-05: HI after a boot_hold reload is BLOCKED", [&] {
+    add_case("UT CNT-05: HI remains readable after boot_hold", [&] {
         CHECK_EQ(utq.lo, 3u);
         CHECK_EQ(utq.hi, 1u);
-        CHECK(utq.blocked.response == tlm::TLM_GENERIC_ERROR_RESPONSE);
-        CHECK(utq.blocked.status.result == cat::blocked);
-        CHECK_EQ(utq.blocked.status.question, std::string("Q-CNT05"));
+        CHECK(utq.retained.response == tlm::TLM_OK_RESPONSE);
+        CHECK(utq.retained.status.result == cat::ok);
+        CHECK_EQ(utq.retained.data, 1u);
     });
     add_case("UT: a retirement before reset or under boot_hold is a model fault and counts nothing",
              [&] {

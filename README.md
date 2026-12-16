@@ -8,17 +8,19 @@ laptop from Day 1, then swap in your own RTL block by block. Built by Ignytion I
 
 DKSF-VP is a SystemC/TLM-2.0 virtual prototype of **Kalam-SoC**, the RISC-V microcontroller that
 students of Dr. Kalam Silicon Forge (DKSF) design from specification to layout. It is
-built by Ignytion IO together with DKSF, and follows the Kalam-SoC Specification v1.2.
+built by Ignytion IO together with DKSF, and follows the Kalam-SoC Specification v1.2.1.
 
 The prototype runs the same firmware binary that runs on the chip's RTL. Each block can be
 modelled at more than one level of detail, and a student's own RTL block can be swapped in through
-Verilator: today the core's adder and branch comparator, with more core blocks to follow.
+Verilator: today the ALU, the immediate generator and the branch comparator, with more core blocks
+to follow. The SPI and I2C blocks are not in the chip prototype yet
+([what works today](#what-works-today)).
 
 ## Getting started
 
 Follow the [setup guide](docs/GETTING_STARTED.md) to install the tools with the `igny` CLI,
 clone the repository, build and test the prototype, and try the firmware demos. To run firmware
-with your own adder or branch comparator, continue with
+with your own core blocks, continue with
 [Your core blocks inside the chip](docs/CORE_BLOCKS.md). The [cheat sheet](docs/CHEATSHEET.md) has
 every command on one page.
 
@@ -87,25 +89,30 @@ add `--max-cycles N`). The [runner's guide](vp/README.md) has every option.
 
 ## What works today
 
+Firmware can use GPIO, the counters and simulation control. **The SPI and I2C blocks are not in the
+chip yet:** the SPI master, the I2C master and the I2C slave are models that so far run only in their
+own tests, and the SPI slave has no model. Firmware that reads or writes a register of any of the four
+stops the run with `ERROR … code=IP_NOT_IMPLEMENTED` and exit code 4.
+
 | Area | State |
 | --- | --- |
 | RV32I core | Untimed (UT) and loosely timed (LT) |
 | Memories, KSB address decoder | UT and LT |
 | GPIO, counters, simulation control | UT and LT |
-| SPI master, with an SPI loopback board device | UT and LT |
-| I2C master, with an I2C register board device | UT and LT |
-| I2C slave | UT and LT; its bus-edge timing follows the reference RTL and is labelled provisional until the specification names it |
-| GDB debugging | A GDB remote-protocol server bound to the core: breakpoints, watchpoints (including peripheral addresses), single-step, register reads and writes, and memory reads, at UT and LT. Attach GDB to a firmware run from the command line with `vp/kalam_vp.py run <elf> --preset ut\|lt --gdb` ([step 8 of the setup guide](docs/GETTING_STARTED.md#8-debug-firmware-with-gdb)) |
+| Demo board | LEDs and buttons on the eight GPIO pins: live in the terminal (`--interactive`), or scripted and printed (`--press`, `--pins`) ([Try the demos](#try-the-demos)) |
+| SPI master, with an SPI loopback board device | Model only, at UT and LT; not in the chip yet |
+| I2C master, with an I2C register board device | Model only, at UT and LT; not in the chip yet. Still follows Specification v1.2 |
+| I2C slave | Model only, at UT and LT; not in the chip yet. Still follows Specification v1.2, with its bus-edge timing taken from the reference RTL and labelled provisional |
+| GDB debugging | A GDB remote-protocol server bound to the core: breakpoints, watchpoints (including peripheral addresses; a write-only register needs `awatch`), single-step, register reads and writes, and memory reads, at UT and LT. Attach GDB to a firmware run from the command line with `vp/kalam_vp.py run <elf> --preset ut\|lt --gdb` ([step 8 of the setup guide](docs/GETTING_STARTED.md#8-debug-firmware-with-gdb)) |
 | Register map | Generated from the specification: C++ register banks, the firmware header `fw/kalam.h` and SystemVerilog constants |
-| Firmware | Start-up code, linker layout, and the `blink` and `counters` demos |
-| Running firmware | `vp/kalam_vp.py run <elf> --preset ut\|lt` runs an ELF to its end and prints the console output and a result line: PASS, FAIL, BUDGET, SHADOW, HALT (the CPU stopped on an illegal instruction, ECALL/EBREAK or a misaligned access) or ERROR, each with its own exit code |
-| Your core blocks | The core's adder (`alu_adder`, part of the ALU) and branch comparator (`br_cmp`) can each run as the C++ model, as your own SystemVerilog compiled by Verilator, or as both side by side (shadow), which stops at the first instruction where they disagree. At UT and LT. Reference RTL and student wrappers are included ([guide](docs/CORE_BLOCKS.md)) |
+| Firmware | Start-up code, linker layout, and five demos: `blink`, `counters`, `toggle`, `button_counter` and `registers` |
+| Running firmware | `vp/kalam_vp.py run <elf> --preset ut\|lt` runs an ELF to its end and prints the console output and a result line: PASS, FAIL, BUDGET, SHADOW, HALT (the CPU stopped on an illegal instruction, ECALL/EBREAK or a misaligned access) or ERROR, each with its own exit code ([all of them](vp/README.md#the-result-line-and-exit-codes)) |
+| Your core blocks | The ALU (`alu`), its adder alone (`alu_adder`), the immediate generator (`imm_gen`) and the branch comparator (`br_cmp`) can each run as the C++ model, as your own SystemVerilog compiled by Verilator, or as both side by side (shadow), which stops at the first instruction where they disagree. At UT and LT. Reference RTL and student wrappers are included ([guide](docs/CORE_BLOCKS.md)) |
 | RTL level | Verilator build, CCI-selectable wrappers and a KSB pin adapter, proven on probe modules |
 
-**Not there yet:** the other core blocks as your own RTL (the whole ALU and the immediate
-generator come next, then the program counter and the register file); the SPI slave and SPI boot;
-the cycle-exact level; the temperature sensor, EEPROM and I/O-expander board devices; the
-on-screen panel.
+**Not there yet:** the other core blocks as your own RTL inside the chip (the program counter and
+the register file come next); SPI and I2C inside the chip; the SPI slave model and SPI boot; the
+cycle-exact level; the temperature sensor, EEPROM and I/O-expander board devices.
 
 ## Repository map
 
@@ -114,7 +121,7 @@ on-screen panel.
 | `spec/` | The register contract (`regmap.yaml`), its generators and checks ([README](spec/README.md)) |
 | `cpu/` | The RV32I instruction-set core and its UT/LT views ([README](cpu/README.md), [debug gate](cpu/DEBUG.md)) |
 | `ip/` | Each peripheral, with a datasheet: [GPIO](ip/gpio/datasheet.md), [counters](ip/counters/datasheet.md), [memories](ip/memory/datasheet.md), [KSB decoder](ip/ksb_decoder/datasheet.md), [simulation control](ip/simctl/datasheet.md), [SPI master](ip/spim/datasheet.md), [I2C master](ip/i2cm/datasheet.md), [I2C slave](ip/i2cs/datasheet.md) |
-| `devices/` | Board devices: SPI loopback, I2C register device |
+| `devices/` | Board devices: the demo board's LEDs and buttons, SPI loopback, I2C register device |
 | `platform/` | The chip composition and its run and debug sessions ([README](platform/README.md), [interfaces](platform/INTERFACES.md)) |
 | `debug/` | The GDB remote-protocol server and its binding to the core ([interfaces](debug/INTERFACES.md), [server](debug/rsp/README.md)) |
 | `adapters/` | Verilator wrappers and core-block adapters, the KSB pin adapter and tool-readiness probes |

@@ -15,7 +15,7 @@
                     [--hold-cycles N] [--speed N]
 
 The runner checks the ELF against the memory map, loads it into instruction memory through the
-backdoor, runs it until the firmware writes EXIT (Spec v1.2 SIM-01), prints what the firmware
+backdoor, runs it until the firmware writes EXIT (Spec v1.2.1 SIM-01), prints what the firmware
 wrote to PUTC, and ends with one result line naming the preset and each component's level.
 
 --set views.<block>=... chooses the view of a core block (alu, alu_adder, br_cmp or imm_gen), with
@@ -303,7 +303,7 @@ def start(command, what, **options):
 
 
 def memory_map():
-    """IMEM and DMEM regions at their Spec v1.2 default sizes, from the register source."""
+    """IMEM and DMEM regions at their Spec v1.2.1 default sizes, from the register source."""
     memories = {m['name']: m for m in json.loads(REGMAP.read_text())['memories']}
     return (elf_image.Region('IMEM', memories['imem']['base'], memories['imem']['default_bytes']),
             elf_image.Region('DMEM', memories['dmem']['base'], memories['dmem']['default_bytes']))

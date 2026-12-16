@@ -30,9 +30,9 @@ public:
                  [this] { bindings.check(); }) {
         if (std::string(this->name()) != "soc") throw std::invalid_argument("generated profile requires root soc");
         validate_profile();
-        ip::describe_param(imem_bytes, {"structural", "Spec v1.2 MAP-05", "ut,lt", "mirrored",
+        ip::describe_param(imem_bytes, {"structural", "Spec v1.2.1 MAP-05", "ut,lt", "mirrored",
                                       "instruction memory size", "generated profile value"});
-        ip::describe_param(dmem_bytes, {"structural", "Spec v1.2 MAP-05", "ut,lt", "mirrored",
+        ip::describe_param(dmem_bytes, {"structural", "Spec v1.2.1 MAP-05", "ut,lt", "mirrored",
                                       "data memory size", "generated profile value"});
         const auto identity = generated_identity();
         if (kind == cpu::rung::ut) {

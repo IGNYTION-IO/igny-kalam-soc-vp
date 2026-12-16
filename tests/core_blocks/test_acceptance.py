@@ -89,8 +89,9 @@ check('PASS agrees', compare(ours('kalam-vp: PASS exit=0' + COMPONENTS, '0000000
 check('SHADOW agrees (pc 0x270 = 0x00000270, cycles differ)',
       compare(ours('kalam-vp: SHADOW br_cmp.taken_o rtl=0x0 model=0x1 at cycle 159, pc=0x270'
                        + COMPONENTS, code=5), pk(KIT_SHADOW), shadow), None)
-check('BUDGET agrees', compare(ours('kalam-vp: BUDGET no EXIT' + COMPONENTS, code=3),
-                                   pk(KIT_TIMEOUT), {}), None)
+check('BUDGET agrees',
+      compare(ours('kalam-vp: BUDGET no EXIT within --max-cycles 100000' + COMPONENTS, code=3),
+              pk(KIT_TIMEOUT), {}), None)
 
 # Each single difference is caught.
 kit = pk(KIT_PASS)
@@ -119,6 +120,24 @@ for name, line in [
 check('mismatch in a block that is not shadowed',
       compare(ours('kalam-vp: SHADOW br_cmp.taken_o rtl=0x0 model=0x1 at cycle 159, pc=0x270'
                        + COMPONENTS, code=5), kit, {'br_cmp': 'rtl'}) is None, False)
+
+# The December 9 blocks stop shadow at their own outputs, as the kit names them.
+for block, port in (('alu', 'res_o'), ('imm_gen', 'imm_o')):
+    kit_line = (f'SHADOW MISMATCH: core.{block}.{port} rtl=0x10 model=0x0\n'
+                'KALAM_VP RESULT status=SHADOW code=0x5ad cycles=20 instret=20 firmware=x.elf '
+                f'(core.{block}.{port} rtl=0x10 model=0x0 at cycle 20, pc=0x0000002c)\n')
+    ours_line = (f'kalam-vp: SHADOW {block}.{port} rtl=0x10 model=0x0 at cycle 25, pc=0x2c'
+                 + COMPONENTS)
+    check(f'{block} shadow agrees', compare(ours(ours_line, code=5), pk(kit_line),
+                                            {block: 'shadow'}), None)
+    check(f'{block} shadow needs the block shadowed', compare(
+        ours(ours_line, code=5), pk(kit_line), {block: 'rtl'}) is None, False)
+check('alu shadow at the adder port fails', compare(
+    ours('kalam-vp: SHADOW alu.sum_o rtl=0x10 model=0x0 at cycle 25, pc=0x2c' + COMPONENTS,
+         code=5),
+    pk('KALAM_VP RESULT status=SHADOW code=0x5ad cycles=20 instret=20 firmware=x.elf '
+       '(core.alu.sum_o rtl=0x10 model=0x0 at cycle 20, pc=0x0000002c)\n'), {'alu': 'shadow'})
+      is None, False)
 
 wrong_port = 'br_cmp.op_i rtl=0x0 model=0x1 at cycle 154, pc=0x00000270'
 check('both VPs name an input port', compare(
@@ -323,6 +342,249 @@ check('a stderr line with a non-UTF-8 byte parses', o['status'], 'REFUSED')
 check('report.json keeps the bytes readable', acc.report_json([{'console': b'X\r\n\xff'}]),
       '[\n {\n  "console": "X\\r\\n\\\\xff"\n }\n]')
 
+# Every number is a whole field: digits (or hex digits) up to the format's own boundary. A field
+# with any other byte inside it, or after its digits, is malformed and never agrees, on either VP.
+# The pair below is a real UT run of a newline-printing program (both VPs: PASS, instret 14).
+REAL_KIT = (b'X\r\nKALAM_VP RESULT status=PASS code=0x0 cycles=14 instret=14 firmware=newline.elf '
+            b'(EXIT written by firmware)\n')
+REAL_OURS = (b'X\r\nkalam-vp: PASS exit=0 preset=ut (untimed) steps=19 instret=14 components: '
+             b'soc.cpu0=ut soc.dmem=ut\n')
+check('the real pair agrees', compare(po(REAL_OURS, b'', 0), pk(REAL_KIT), {}, 'ut'), None)
+check('a 0xff console byte with the real pair agrees', compare(
+    po(REAL_OURS.replace(b'X\r', b'\xff\r'), b'', 0), pk(REAL_KIT.replace(b'X\r', b'\xff\r')),
+    {}, 'ut'), None)
+for name, kit_out, ours_out in [
+        ('kit instret 14<0xff>7', REAL_KIT.replace(b'instret=14 ', b'instret=14\xff7 '), REAL_OURS),
+        ('our instret 14<0xff>7', REAL_KIT, REAL_OURS.replace(b'instret=14 ', b'instret=14\xff7 ')),
+        ('kit instret 14x', REAL_KIT.replace(b'instret=14 ', b'instret=14x '), REAL_OURS),
+        ('our instret 14x', REAL_KIT, REAL_OURS.replace(b'instret=14 ', b'instret=14x ')),
+        ('kit cycles 14<0xff>', REAL_KIT.replace(b'cycles=14 ', b'cycles=14\xff '), REAL_OURS),
+        ('our steps 19<0xff>', REAL_KIT, REAL_OURS.replace(b'steps=19 ', b'steps=19\xff ')),
+        ('kit code 0x0<0xff>', REAL_KIT.replace(b'code=0x0 ', b'code=0x0\xff '), REAL_OURS),
+        ('our exit 0<0xff>', REAL_KIT, REAL_OURS.replace(b'exit=0 ', b'exit=0\xff ')),
+        ('our exit 0x', REAL_KIT, REAL_OURS.replace(b'exit=0 ', b'exit=0x ')),
+        ('kit instret at the end of the line', REAL_KIT.replace(
+            b' firmware=newline.elf (EXIT written by firmware)', b''), REAL_OURS)]:
+    k, o = pk(kit_out), po(ours_out, b'', 0)
+    check(f'{name} does not agree', compare(o, k, {}, 'ut') is None, False)
+check('the instret is the tail count, not an earlier field', compare(po(REAL_OURS.replace(
+    b'exit=0 preset', b'exit=0 instret=14 preset').replace(b'steps=19 instret=14 ',
+                                                           b'steps=19 instret=15 '), b'', 0),
+    pk(REAL_KIT), {}, 'ut') is None, False)
+check('a non-ASCII firmware path is opaque', compare(po(REAL_OURS, b'', 0), pk(REAL_KIT.replace(
+    b'firmware=newline.elf', b'firmware=n\xffwline.elf')), {}, 'ut'), None)
+SHADOW_OURS = ('kalam-vp: SHADOW br_cmp.taken_o rtl=0x0 model=0x1 at cycle 159, pc=0x270' +
+               COMPONENTS)
+for name, kit_out, ours_line in [
+        ('kit shadow pc 0x270<0xff>', KIT_SHADOW.encode().replace(b'pc=0x00000270)',
+                                                                b'pc=0x00000270\xff1)'),
+         SHADOW_OURS),
+        ('our shadow pc 0x270<0xff>', KIT_SHADOW, SHADOW_OURS.encode().replace(
+            b'pc=0x270 ', b'pc=0x270\xff1 ')),
+        ('our shadow rtl 0x0<0xff>', KIT_SHADOW, SHADOW_OURS.encode().replace(
+            b'rtl=0x0 ', b'rtl=0x0\xff ')),
+        ('our shadow cycle 159<0xff>', KIT_SHADOW, SHADOW_OURS.encode().replace(
+            b'cycle 159,', b'cycle 159\xff,'))]:
+    check(f'{name} does not agree', compare(ours(ours_line, code=5), pk(kit_out),
+                                            {'br_cmp': 'shadow'}) is None, False)
+check('kit halt pc 0x4<0xff> does not agree', compare(
+    ours(HALT_LINE.format('ecall', 4, 1), code=6),
+    pk(KIT_HALT.encode().replace(b'pc=0x00000004 ', b'pc=0x00000004\xff1 ')), {}) is None, False)
+check('our halt instret 1<0xff> does not agree', compare(
+    ours(HALT_LINE.format('ecall', 4, 1).encode().replace(b'instret=1 preset', b'instret=1\xff '
+                                                         b'preset'), code=6),
+    pk(KIT_HALT), {}) is None, False)
+
+# Every number is bounded to its native width before conversion (instret 64-bit, the EXIT value
+# 32-bit in the kit and 64-bit in the runner, pc 32-bit): the largest value is accepted, one more
+# is refused, and an all-digit field longer than any width (Python's int() refuses decimal text
+# over 4,300 digits) is refused without a traceback. Refused fields never agree, even when both
+# sides are equal.
+def verdict(o_out, code, k_out, views=None):
+    """compare() of two raw UT outputs; 'raised <error>' if parsing or comparing raised."""
+    try:
+        return compare(po(o_out, b'', code), pk(k_out), views or {}, 'ut')
+    except Exception as error:   # noqa: BLE001 -- the point is that nothing raises
+        return f'raised {type(error).__name__}'
+
+
+MAX64, MAX32 = 2 ** 64 - 1, 2 ** 32 - 1
+LONG = '9' * 4301
+KIT_PASS_N = ('KALAM_VP RESULT status=PASS code=0x0 cycles=14 instret={} firmware=x.elf '
+              '(EXIT written by firmware)\n')
+TAIL_N = ' preset=ut (untimed) steps=19 instret={} components: soc.cpu0=ut\n'
+OURS_PASS_N = 'kalam-vp: PASS exit=0' + TAIL_N
+for name, n_kit, n_ours, agrees in [
+        ('instret 2^64-1 on both', MAX64, MAX64, True),
+        ('instret 2^64 on both', MAX64 + 1, MAX64 + 1, False),
+        ('kit instret of 4,301 digits', LONG, 14, False),
+        ('our instret of 4,301 digits', 14, LONG, False),
+        ('instret of 4,301 digits on both', LONG, LONG, False)]:
+    why = verdict(OURS_PASS_N.format(n_ours).encode(), 0, KIT_PASS_N.format(n_kit).encode())
+    check(f'{name}: {"agrees" if agrees else "refused"}, no traceback',
+          (why is None, str(why).startswith('raised')), (agrees, False))
+check('a kit record with instret 2^64 is not a result', pk(KIT_PASS_N.format(MAX64 + 1))['status'],
+      'ERROR')
+check('a kit record with an EXIT value of 2^64 is not a result',
+      pk(KIT_PASS_N.replace('code=0x0', f'code=0x{MAX64 + 1:x}').format(14))['status'], 'ERROR')
+bare = {'status': 'PASS', 'code': 0, 'console': b'', 'text': OURS_PASS_N.format(14).rstrip()}
+check('compare() refuses a missing count even where the kit has none', [
+    compare({**bare, 'exit': 0, 'instret': None}, {**pk(KIT_PASS_N.format(14)), 'instret': None},
+            {}, 'ut') is None,
+    compare({**bare, 'exit': None, 'instret': 14}, {**pk(KIT_PASS_N.format(14)), 'exit': None},
+            {}, 'ut') is None], [False, False])
+KIT_FAIL_N = ('KALAM_VP RESULT status=FAIL code=0x{:x} cycles=14 instret=14 firmware=x.elf '
+              '(EXIT written by firmware)\n')
+OURS_FAIL_N = 'kalam-vp: FAIL exit={}' + TAIL_N.replace('{}', '14')
+for name, e_kit, e_ours, agrees in [
+        ('EXIT 2^64-1 on both, beyond the kit\'s 32-bit code', MAX64, MAX64, False),
+        ('EXIT 2^64 on both', MAX64 + 1, MAX64 + 1, False),
+        ('our EXIT of 4,301 digits', 3, LONG, False)]:
+    why = verdict(OURS_FAIL_N.format(e_ours).encode(), 1, KIT_FAIL_N.format(e_kit).encode())
+    check(f'{name}: {"agrees" if agrees else "refused"}, no traceback',
+          (why is None, str(why).startswith('raised')), (agrees, False))
+KIT_HALT_N = ('KALAM_VP RESULT status=HALT code=0x0 cycles=3 instret={} firmware=x.elf '
+              '(board.soc_a: ECALL at pc=0x{} insn=0x00000073)\n')
+OURS_HALT_N = ('kalam-vp: HALT cause=ecall pc=0x{} instret={} preset=ut (untimed) steps=8 '
+               'instret=1 components: soc.cpu0=ut\n')
+for name, kit_n, kit_pc, ours_n, ours_pc, agrees in [
+        ('halt pc 2^32-1 and instret 2^64-1 on both', MAX64, 'ffffffff', MAX64, 'ffffffff', True),
+        ('halt instret 2^64 on both', MAX64 + 1, '00000004', MAX64 + 1, '00000004', False),
+        ('kit halt pc 2^32', 1, '100000000', 1, '00000004', False),
+        ('our halt instret of 4,301 digits', 1, '00000004', LONG, '00000004', False)]:
+    why = verdict(OURS_HALT_N.format(ours_pc, ours_n).encode(), 6,
+                  KIT_HALT_N.format(kit_n, kit_pc).encode())
+    check(f'{name}: {"agrees" if agrees else "refused"}, no traceback',
+          (why is None, str(why).startswith('raised')), (agrees, False))
+KIT_SHADOW_N = ('KALAM_VP RESULT status=SHADOW code=0x5ad cycles=154 instret=154 firmware=x.elf '
+                '(core.br_cmp.taken_o rtl=0x{} model=0x1 at cycle 154, pc=0x{})\n')
+OURS_SHADOW_N = ('kalam-vp: SHADOW br_cmp.taken_o rtl=0x{} model=0x1 at cycle 159, pc=0x{} '
+                 'preset=ut (untimed) steps=160 instret=154 components: soc.cpu0=ut\n')
+for name, rtl, pc, agrees in [
+        ('shadow value and pc 2^32-1 on both', 'ffffffff', 'ffffffff', True),
+        ('shadow value 2^32 on both', '100000000', '00000270', False),
+        ('shadow pc 2^32 on both', '0', '100000000', False),
+        ('shadow value of 4,301 hex digits on both', 'f' * 4301, '00000270', False)]:
+    why = verdict(OURS_SHADOW_N.format(rtl, pc).encode(), 5, KIT_SHADOW_N.format(rtl, pc).encode(),
+                  {'br_cmp': 'shadow'})
+    check(f'{name}: {"agrees" if agrees else "refused"}, no traceback',
+          (why is None, str(why).startswith('raised')), (agrees, False))
+
+# Every other number either VP prints on its result line is checked too, at the width of the
+# variable it prints, even where its value is shown but not compared (the counts of steps and
+# cycles, a budget, an instruction word, a mismatch's cycle): the largest value still agrees, one
+# more, or a 4,301-digit field, is refused, on each side and for each result.
+MAX63 = 2 ** 63 - 1
+KIT_ROW = {
+    'PASS': 'KALAM_VP RESULT status=PASS code=0x0 cycles={cycles} instret=14 firmware=x.elf '
+            '(EXIT written by firmware)\n',
+    'FAIL': 'KALAM_VP RESULT status=FAIL code=0x3 cycles={cycles} instret=14 firmware=x.elf '
+            '(EXIT written by firmware)\n',
+    'BUDGET': 'KALAM_VP RESULT status=TIMEOUT code=0x0 cycles={cycles} instret=14 firmware=x.elf '
+              '(no EXIT after {budget} cycles)\n',
+    'HALT': 'KALAM_VP RESULT status=HALT code=0x0 cycles={cycles} instret=1 firmware=x.elf '
+            '(board.soc_a: ECALL at pc=0x00000004 insn=0x{insn})\n',
+    'SHADOW': 'KALAM_VP RESULT status=SHADOW code=0x5ad cycles={cycles} instret=154 firmware=x.elf '
+              '(core.br_cmp.taken_o rtl=0x0 model=0x1 at cycle {cycle}, pc=0x00000270)\n'}
+ROW_TAIL = ' preset=ut (untimed) steps={steps} instret={instret} components: soc.cpu0=ut\n'
+OURS_ROW = {
+    'PASS': ('kalam-vp: PASS exit=0' + ROW_TAIL, 0),
+    'FAIL': ('kalam-vp: FAIL exit=3' + ROW_TAIL, 1),
+    'BUDGET': ('kalam-vp: BUDGET no EXIT within --max-cycles {budget}' + ROW_TAIL, 3),
+    'HALT': ('kalam-vp: HALT cause=ecall pc=0x00000004 instret=1' + ROW_TAIL, 6),
+    'SHADOW': ('kalam-vp: SHADOW br_cmp.taken_o rtl=0x0 model=0x1 at cycle {cycle}, pc=0x00000270'
+               + ROW_TAIL, 5)}
+ROW_FIELDS = {'cycles': '14', 'budget': '20000', 'insn': '00000073', 'cycle': '154', 'steps': '19'}
+ROW_INSTRET = {'PASS': '14', 'FAIL': '14', 'BUDGET': '9', 'HALT': '1', 'SHADOW': '150'}
+LIMITS = {64: (str(MAX64), str(MAX64 + 1), LONG), 63: (str(MAX63), str(MAX63 + 1), LONG),
+          'x32': ('ffffffff', '100000000', 'f' * 4301)}
+SHOWN = [   # (result, side, field, width): fields printed but not compared
+    *[(r, 'kit', 'cycles', 64) for r in KIT_ROW], *[(r, 'ours', 'steps', 64) for r in KIT_ROW],
+    ('BUDGET', 'kit', 'budget', 63), ('BUDGET', 'ours', 'budget', 63),
+    ('HALT', 'kit', 'insn', 'x32'), ('SHADOW', 'kit', 'cycle', 64), ('SHADOW', 'ours', 'cycle', 64),
+    *[(r, 'ours', 'instret', 64) for r in ('BUDGET', 'HALT', 'SHADOW')]]
+
+
+def row_verdict(result, side=None, field=None, value=None):
+    values = {**ROW_FIELDS, 'instret': ROW_INSTRET[result]}
+    kit_text = KIT_ROW[result].format(**{**values, **({field: value} if side == 'kit' else {})})
+    line, code = OURS_ROW[result]
+    our_text = line.format(**{**values, **({field: value} if side == 'ours' else {})})
+    return verdict(our_text.encode(), code, kit_text.encode(), {'br_cmp': 'shadow'})
+
+
+for result in KIT_ROW:
+    check(f'{result} row with every field in range agrees', row_verdict(result), None)
+for result, side, field, width in SHOWN:
+    top, over, long = LIMITS[width]
+    got = [row_verdict(result, side, field, v) for v in (top, over, long)]
+    check(f'{result}: {side} {field} at its largest agrees, one more and 4,301 digits are refused',
+          [(why is None, str(why).startswith('raised')) for why in got],
+          [(True, False), (False, False), (False, False)])
+# The kit's EXIT value is the 32-bit RunResult.code; our EXIT value is the runner's 64-bit one.
+KIT_CODE = KIT_ROW['FAIL'].replace('code=0x3', 'code=0x{code}').format(code='{code}', **ROW_FIELDS)
+OURS_CODE = OURS_ROW['FAIL'][0].replace('exit=3', 'exit={exit}')
+for name, code, exit_value, agrees in [
+        ('kit EXIT 2^32-1, ours the same', 'ffffffff', MAX32, True),
+        ('kit EXIT 2^32, ours the same', '100000000', MAX32 + 1, False),
+        ('kit EXIT of 4,301 hex digits, ours 2^64-1', 'f' * 4301, MAX64, False)]:
+    why = verdict(OURS_CODE.format(exit=exit_value, steps=19, instret=14).encode(), 1,
+                  KIT_CODE.format(code=code).encode())
+    check(f'{name}: {"agrees" if agrees else "refused"}, no traceback',
+          (why is None, str(why).startswith('raised')), (agrees, False))
+check('a kit record with an EXIT value of 2^32 is not a result',
+      pk(KIT_CODE.format(code='100000000'))['status'], 'ERROR')
+# The kit prints a mismatch's two values from 64-bit variables, ours from 32-bit ones: a kit value
+# of 2^32 is a kit result that cannot agree; one of 2^64 is no result.
+SHADOW_RTL = KIT_ROW['SHADOW'].replace('rtl=0x0', 'rtl=0x{rtl}').format(rtl='{rtl}', **ROW_FIELDS)
+check('a kit mismatch value of 2^32 is a result', pk(SHADOW_RTL.format(rtl='100000000'))['status'],
+      'SHADOW')
+check('a kit mismatch value of 2^64 is not a result',
+      pk(SHADOW_RTL.format(rtl=f'{MAX64 + 1:x}'))['status'], 'ERROR')
+check('a kit mismatch value of 2^64-1 is a result',
+      pk(SHADOW_RTL.format(rtl=f'{MAX64:x}'))['status'], 'SHADOW')
+our_rtl = OURS_ROW['SHADOW'][0].replace('rtl=0x0', 'rtl=0x100000000').format(
+    instret=150, **ROW_FIELDS)
+check('our mismatch value of 2^32 never agrees, even with the same kit value',
+      verdict(our_rtl.encode(), 5, SHADOW_RTL.format(rtl='100000000').encode(),
+              {'br_cmp': 'shadow'}) is None, False)
+
+# A record's numbers must be found where its result's format puts them: a budget, halt or mismatch
+# detail that does not parse is no result (the kit) and never agrees (ours). The kit's detail is
+# the last parenthesized text of its line, so a firmware path with parentheses does not move it.
+PAREN = 'firmware=/w/blink(probe) (1).elf'
+for result in KIT_ROW:
+    kit_text = KIT_ROW[result].replace('firmware=x.elf', PAREN).format(
+        **{**ROW_FIELDS, 'instret': ROW_INSTRET[result]})
+    line, code = OURS_ROW[result]
+    our_text = line.format(**{**ROW_FIELDS, 'instret': ROW_INSTRET[result]})
+    check(f'{result} with parentheses in the firmware path agrees',
+          verdict(our_text.encode(), code, kit_text.encode(), {'br_cmp': 'shadow'}), None)
+    if result == 'BUDGET':
+        for budget in (str(MAX63 + 1), '20\udcff7'):
+            bad_kit = kit_text.replace('after 20000 cycles', f'after {budget} cycles')
+            why = verdict(our_text.encode(), code,
+                          bad_kit.encode('utf-8', 'surrogateescape'), {'br_cmp': 'shadow'})
+            check(f'kit budget {budget!r} after a parenthesized path is refused',
+                  (why is None, str(why).startswith('raised')), (False, False))
+check('a kit TIMEOUT with \\xff inside its budget is not a result',
+      pk(KIT_ROW['BUDGET'].format(**{**ROW_FIELDS, 'budget': '20\udcff7'})
+         .encode('utf-8', 'surrogateescape'))['status'], 'ERROR')
+check('a kit TIMEOUT whose detail has no budget is not a result',
+      pk(KIT_ROW['BUDGET'].format(**ROW_FIELDS).replace('no EXIT after 20000 cycles', 'no EXIT'))
+      ['status'], 'ERROR')
+check('a kit HALT whose detail has no insn is not a result',
+      pk(KIT_ROW['HALT'].format(**ROW_FIELDS).replace(' insn=0x00000073', ''))['status'], 'ERROR')
+check('a kit SHADOW whose detail has no cycle is not a result',
+      pk(KIT_ROW['SHADOW'].format(**ROW_FIELDS).replace(' at cycle 154,', ''))['status'], 'ERROR')
+for budget in ('20\udcff7', '', '2O'):
+    line, code = OURS_ROW['BUDGET']
+    our_text = line.format(**{**ROW_FIELDS, 'instret': '9', 'budget': budget})
+    why = verdict(our_text.encode('utf-8', 'surrogateescape'), code,
+                  KIT_ROW['BUDGET'].format(**ROW_FIELDS).encode(), {'br_cmp': 'shadow'})
+    check(f'our budget {budget!r} is refused', (why is None, str(why).startswith('raised')),
+          (False, False))
+
 # Both VPs' output reaches the parsers as the bytes the programs wrote: stand-ins for the kit's
 # binary and for the runner write a console with \r\n and 0xff through kit_run() and our_run().
 import os
@@ -344,11 +606,73 @@ with tempfile.TemporaryDirectory() as tmp:
     check('the captured runs agree', compare(o, k, {}), None)
 
 # The run matrix.
-check('reference views', [acc.views_text(v) for v in acc.views_for('reference')],
-      ['model', 'alu_adder=rtl', 'alu_adder=shadow', 'br_cmp=rtl', 'br_cmp=shadow',
+# The four blocks of the December 5 and 9 targets, each compared at its own output port.
+check('blocks and ports', acc.PORT, {'alu_adder': 'sum_o', 'br_cmp': 'taken_o', 'alu': 'res_o',
+                                     'imm_gen': 'imm_o'})
+# Reference: model, each block rtl then shadow, the alu x alu_adder pairs that complete the nine
+# combinations of the two views (with model, which the singles cover), all rtl, all shadow.
+REFERENCE_VIEWS = [
+    'model', 'alu_adder=rtl', 'alu_adder=shadow', 'br_cmp=rtl', 'br_cmp=shadow', 'alu=rtl',
+    'alu=shadow', 'imm_gen=rtl', 'imm_gen=shadow', 'alu=rtl alu_adder=rtl',
+    'alu=rtl alu_adder=shadow', 'alu=shadow alu_adder=rtl', 'alu=shadow alu_adder=shadow',
+    'alu=rtl alu_adder=rtl br_cmp=rtl imm_gen=rtl',
+    'alu=shadow alu_adder=shadow br_cmp=shadow imm_gen=shadow']
+check('reference views', [acc.views_text(v) for v in acc.views_for('reference')], REFERENCE_VIEWS)
+check('the nine alu x alu_adder combinations are all run', sorted({
+    (v.get('alu', 'model'), v.get('alu_adder', 'model')) for v in acc.views_for('reference')
+    if set(v) <= {'alu', 'alu_adder'}}), sorted(
+    (a, b) for a in ('model', 'rtl', 'shadow') for b in ('model', 'rtl', 'shadow')))
+check('week1 views', [acc.views_text(v) for v in acc.views_for('week1')],
+      ['alu_adder=rtl', 'alu_adder=shadow', 'br_cmp=rtl', 'br_cmp=shadow',
        'alu_adder=rtl br_cmp=rtl', 'alu_adder=shadow br_cmp=shadow'])
 check('planted views', [acc.views_text(v) for v in acc.views_for('planted')],
-      ['alu_adder=rtl', 'alu_adder=shadow', 'br_cmp=rtl', 'br_cmp=shadow'])
+      ['alu_adder=rtl', 'alu_adder=shadow', 'br_cmp=rtl', 'br_cmp=shadow', 'alu=rtl',
+       'alu=shadow', 'imm_gen=rtl', 'imm_gen=shadow'])
+# Both VPs build the same RTL for each variant: every block's RTL in the kit, with the variant's
+# sources; the planted ALU is the reference ALU with one sub-block replaced.
+check('kit RTL blocks', acc.kit_make_args('reference'), ['RTL=alu_adder br_cmp alu imm_gen'])
+check('our RTL sources, reference', acc.cmake_rtl_args('reference'), [])
+k_args, o_args = acc.kit_make_args('planted'), acc.cmake_rtl_args('planted')
+check('kit planted alu', [a for a in k_args if a.startswith('SRC_alu=')], [
+    'SRC_alu=../rtl_ref/core/alu.sv ../rtl_ref/core/alu_adder.sv ../rtl_ref/core/alu_shifter.sv '
+    f'{acc.HERE / "planted/alu_logic.sv"} ../rtl_ref/core/alu_slt.sv'])
+check('kit planted imm_gen', [a for a in k_args if a.startswith('SRC_imm_gen=')],
+      [f'SRC_imm_gen={acc.HERE / "planted/imm_gen.sv"}'])
+check('our planted alu', [a for a in o_args if a.startswith('-DKALAM_RTL_SRC_alu=')], [
+    '-DKALAM_RTL_SRC_alu=rtl/core/alu.sv;rtl/core/alu_adder.sv;rtl/core/alu_shifter.sv;'
+    'tests/core_blocks/planted/alu_logic.sv;rtl/core/alu_slt.sv'])
+check('our planted imm_gen', [a for a in o_args if a.startswith('-DKALAM_RTL_SRC_imm_gen=')],
+      ['-DKALAM_RTL_SRC_imm_gen=tests/core_blocks/planted/imm_gen.sv'])
+# The builds use those arguments: record the commands with a stand-in run().
+def recorded_builds(variant):
+    seen, saved = [], (acc.run, acc.need_tool)
+    acc.run = lambda cmd, cwd=None, log=None, env=None: (seen.append([str(c) for c in cmd]),
+                                                          (0, ''))[1]
+    acc.need_tool = lambda name: name
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = pathlib.Path(tmp)
+            (t / 'kit').mkdir()
+            a = type('Args', (), {'cmake': 'cmake', 'make': 'make', 'root': t, 'cxx': 'g++',
+                                  'python': 'python', 'kit': t / 'kit', 'systemc': t})()
+            acc.build_ours(a, t, variant)
+            try:
+                acc.build_kit(a, t, variant)
+            except acc.Blocked:
+                pass   # no kit binary is built here; the command is what is checked
+    finally:
+        acc.run, acc.need_tool = saved
+    return seen
+
+
+seen = recorded_builds('planted')
+check('our configure gets the planted sources', [c for c in seen[0] if c.startswith(
+    '-DKALAM_RTL_SRC_')], acc.cmake_rtl_args('planted'))
+check('the kit make gets every block and the planted sources',
+      [c for c in seen[-1] if c.startswith(('RTL=', 'SRC_'))], acc.kit_make_args('planted'))
+check('every planted and student source exists', [f for v in acc.VARIANTS.values()
+      for files in (v['ours'] or {}).values() for f in files
+      if f.startswith('tests/') and not (acc.HERE.parent.parent / f).is_file()], [])
 check('no program both run and listed as not run',
       set(acc.KIT_PROGRAMS) & set(acc.KIT_NOT_RUN), set())
 
@@ -373,10 +697,8 @@ r = run_main('reference lt kit:counters ')
 check('matched --only passes the selection', (r.returncode, 'matches no case' in r.stdout),
       (2, False))
 check('selected labels', acc.selected_labels('reference lt kit:counters ', 'ut,lt'),
-      [f'reference lt kit:counters {v}' for v in
-       ['model', 'alu_adder=rtl', 'alu_adder=shadow', 'br_cmp=rtl', 'br_cmp=shadow',
-        'alu_adder=rtl br_cmp=rtl', 'alu_adder=shadow br_cmp=shadow']])
-check('all labels', len(acc.selected_labels('', 'ut,lt')), 17 * 2 * 9)
+      [f'reference lt kit:counters {v}' for v in REFERENCE_VIEWS])
+check('all labels', len(acc.selected_labels('', 'ut,lt')), (15 + 6 + 8) * 2 * 9)
 
 # The main loop compares each row at its own level: stand-in builds and runs, with a runner that
 # reports the level it was asked for, pass; one that runs every row at LT fails the UT rows.
@@ -419,10 +741,10 @@ def run_matrix(level_of):
 
 code, out = run_matrix(lambda preset: preset)
 check('every row at its own level passes', (code, out.count('PASS     reference ut'),
-                                             out.count('PASS     reference lt')), (0, 7, 7))
+                                             out.count('PASS     reference lt')), (0, 15, 15))
 code, out = run_matrix(lambda preset: 'lt')
 check('UT rows run at LT fail', (code, out.count('FAIL     reference ut'),
-                                 out.count('PASS     reference lt')), (1, 7, 7))
+                                 out.count('PASS     reference lt')), (1, 15, 15))
 
 for f in failures:
     print('FAILED', f)

@@ -3,12 +3,12 @@
   "product": "Kalam-SoC",
   "contract_status": "audit_candidate",
   "source_version": {
-    "label": "Spec v1.2",
-    "title_blocks": "v1.2",
-    "page_headers": "unversioned",
+    "label": "Spec v1.2.1",
+    "title_blocks": "v1.2.1",
+    "page_headers": "absent",
     "selection": "document_title",
     "references": [
-      "SPEC:12:p17-18"
+      "SPEC:12:p18-19"
     ]
   },
   "sources": [
@@ -19,8 +19,8 @@
     },
     {
       "id": "SPEC",
-      "filename": "Dksf-docs/Kalam-SoC Specification.pdf",
-      "sha256": "8aee1e9729e116a48b1c7c2a482f3d1f62893841d8c20bb669d439a6b8122cf3"
+      "filename": "Kalam-SoC Specification v0.1.pdf",
+      "sha256": "fa6614cc86fd6af1f50a023a725573bfe05a14e8eb91ea19b8529a16887e09ec"
     },
     {
       "id": "ARCH-VP",
@@ -71,7 +71,7 @@
       "KSB-03"
     ],
     "register_access_references": [
-      "SPEC:3:p3"
+      "SPEC:3:p3-4"
     ],
     "registerless_offsets": {
       "classification": "specified",
@@ -307,7 +307,7 @@
       "references": [
         "SPEC:7:p9-10",
         "SPEC:8:p10-12",
-        "SPEC:9:p12-14"
+        "SPEC:9:p13-15"
       ],
       "allowed_values": null,
       "variant_domain": "requires_separate_reviewed_variant_contract",
@@ -320,7 +320,7 @@
       "references": [
         "SPEC:7:p9-10",
         "SPEC:8:p10-12",
-        "SPEC:9:p12-14"
+        "SPEC:9:p13-15"
       ],
       "allowed_values": null,
       "variant_domain": "requires_separate_reviewed_variant_contract",
@@ -333,7 +333,7 @@
       "references": [
         "SPEC:7:p9-10",
         "SPEC:8:p10-12",
-        "SPEC:9:p12-14"
+        "SPEC:9:p13-15"
       ],
       "allowed_values": null,
       "variant_domain": "requires_separate_reviewed_variant_contract",
@@ -409,7 +409,7 @@
       "undefined_offsets": "read_zero_ignore_write_no_halt",
       "references": [
         "SPEC:7:p9",
-        "SPEC:3:p3",
+        "SPEC:3:p3-4",
         "MAP-06"
       ],
       "questions": [],
@@ -639,7 +639,7 @@
       "undefined_offsets": "read_zero_ignore_write_no_halt",
       "references": [
         "SPEC:7:p9-10",
-        "SPEC:3:p3",
+        "SPEC:3:p3-4",
         "MAP-06"
       ],
       "questions": [],
@@ -719,10 +719,7 @@
           "questions": [],
           "read_effect_id": "none",
           "write_effect_id": "ignore_without_read_effect",
-          "conditional_read": {
-            "question": "Q-CNT05",
-            "condition": "boot_hold_only_reload_without_new_low_snapshot"
-          },
+          "conditional_read": null,
           "array_binding": null
         },
         {
@@ -800,10 +797,7 @@
           "questions": [],
           "read_effect_id": "none",
           "write_effect_id": "ignore_without_read_effect",
-          "conditional_read": {
-            "question": "Q-CNT05",
-            "condition": "boot_hold_only_reload_without_new_low_snapshot"
-          },
+          "conditional_read": null,
           "array_binding": null
         }
       ],
@@ -831,7 +825,7 @@
       "undefined_offsets": "read_zero_ignore_write_no_halt",
       "references": [
         "SPEC:8:p10-11",
-        "SPEC:3:p3",
+        "SPEC:3:p3-4",
         "MAP-06"
       ],
       "questions": [],
@@ -1070,7 +1064,7 @@
       "undefined_offsets": "read_zero_ignore_write_no_halt",
       "references": [
         "SPEC:8:p11-12",
-        "SPEC:3:p3",
+        "SPEC:3:p3-4",
         "MAP-06"
       ],
       "questions": [],
@@ -1739,8 +1733,8 @@
       "reserved_bits": "read_zero_ignore_write",
       "undefined_offsets": "read_zero_ignore_write_no_halt",
       "references": [
-        "SPEC:9:p12-13",
-        "SPEC:3:p3",
+        "SPEC:9:p13-14",
+        "SPEC:3:p3-4",
         "MAP-06"
       ],
       "questions": [],
@@ -1767,7 +1761,7 @@
           "read_effect": "value",
           "write_effect": "assign_if_not_busy",
           "references": [
-            "SPEC:9:p12-13",
+            "SPEC:9:p13",
             "SPEC:3:p3",
             "I2CM-06"
           ],
@@ -1799,7 +1793,7 @@
           "read_effect": "value",
           "write_effect": "assign_if_not_busy",
           "references": [
-            "SPEC:9:p12-13",
+            "SPEC:9:p13",
             "SPEC:3:p3",
             "I2CM-06"
           ],
@@ -1859,7 +1853,7 @@
           "read_effect": "zero",
           "write_effect": "execute_legal_command_if_enabled_and_not_busy_otherwise_ignore",
           "references": [
-            "SPEC:9:p12-13",
+            "SPEC:9:p13",
             "I2CM-04",
             "SPEC:3:p3",
             "I2CM-05",
@@ -1893,7 +1887,7 @@
           "read_effect": "value",
           "write_effect": "assign_even_while_busy_sample_at_write_command_start",
           "references": [
-            "SPEC:9:p12-13",
+            "SPEC:9:p13",
             "SPEC:3:p3",
             "I2CM-06"
           ],
@@ -1925,7 +1919,7 @@
           "read_effect": "value",
           "write_effect": "ignore_without_read_effect",
           "references": [
-            "SPEC:9:p12-13",
+            "SPEC:9:p13",
             "SPEC:3:p3"
           ],
           "questions": [],
@@ -1970,7 +1964,7 @@
           "read_effect": "value",
           "write_effect": "ignore_without_read_effect",
           "references": [
-            "SPEC:9:p12-13",
+            "SPEC:9:p13",
             "I2CM-03",
             "I2CM-04",
             "SPEC:3:p3"
@@ -2005,8 +1999,8 @@
       "reserved_bits": "read_zero_ignore_write",
       "undefined_offsets": "read_zero_ignore_write_no_halt",
       "references": [
-        "SPEC:9:p13-14",
-        "SPEC:3:p3",
+        "SPEC:9:p14-15",
+        "SPEC:3:p3-4",
         "MAP-06"
       ],
       "questions": [],
@@ -2403,7 +2397,7 @@
       "undefined_offsets": "read_zero_ignore_write_no_halt",
       "references": [
         "SPEC:7:p10",
-        "SPEC:3:p3",
+        "SPEC:3:p3-4",
         "MAP-06"
       ],
       "questions": [],
@@ -2549,20 +2543,8 @@
       "RST-02"
     ]
   },
-  "open_questions": [
-    {
-      "id": "Q-CNT05",
-      "scope": "counter_high_after_boot_hold_only_reload_before_new_low",
-      "classification": "needs_clarification",
-      "references": [
-        "CNT-04",
-        "CNT-05",
-        "RST-02"
-      ],
-      "action": "blocked_only_when_core_history_matches_condition"
-    }
-  ],
-  "spec_default_label": "Kalam v1.2",
+  "open_questions": [],
+  "spec_default_label": "Kalam v1.2.1",
   "archive_sha256": "9f3124dd0589ded44cc0a01b13fbe8b8a235060b3f1dee470e4b787c6954aa71",
   "internal_state": [
     {
@@ -2654,7 +2636,8 @@
         "CNT-06",
         "CORE-13"
       ],
-      "high_before_low_scope": "after_rst_n_reset"
+      "high_before_low_scope": "after_rst_n_reset",
+      "boot_hold_preserves_high_latches": true
     },
     "gpio": {
       "input_sync_stages": 2,
@@ -2724,7 +2707,7 @@
       "completion": "idle_cpol_busy_clear_rxdata_load_rx_valid_set_on_same_edge",
       "completion_with_rxdata_read": "read_old_byte_store_new_byte_rx_valid_ends_set",
       "references": [
-        "SPEC:8:p10",
+        "SPEC:8:p11",
         "SPIM-03",
         "SPIM-05",
         "SPIM-06",
@@ -2742,8 +2725,17 @@
         "SPIS-03",
         "SPIS-05",
         "SPIS-06",
-        "SPIS-07"
-      ]
+        "SPIS-07",
+        "SPIS-02",
+        "SPIS-08",
+        "SPIS-09"
+      ],
+      "miso_oe_change": "third_rising_edge_including_pin_sample",
+      "shared_miso_min_deselect_clocks": 3,
+      "input_action": "third_rising_edge_including_pin_sample",
+      "write_commit": "last_sampling_sclk_action_edge",
+      "miso_clear": "chip_select_action_edges",
+      "cfg_sample": "chip_select_fall_action_edge_including_same_edge_write"
     },
     "i2cm": {
       "presc_bits": 12,
@@ -2767,16 +2759,25 @@
         "WRITE": 9,
         "READ": 9
       },
-      "extra_duration": "slave_stretch_plus_up_to_3_input_sync_clocks",
       "presc_below_15_at_25mhz": "legal_register_value_protocol_rate_outside_tested_i2c_spec",
       "references": [
-        "SPEC:9:p12",
+        "SPEC:9:p13",
         "I2CM-02",
         "I2CM-04",
         "I2CM-05",
         "I2CM-06",
-        "I2CM-07"
-      ]
+        "I2CM-07",
+        "I2CM-03",
+        "I2CM-08"
+      ],
+      "quarter_2_start": "later_of_presc_plus_1_after_quarter_1_start_and_third_rising_edge_after_scl_high_at_pin",
+      "command_periods_condition": "presc_at_least_2_without_stretch",
+      "ack_error": "write_loads_ack_bit_and_start_clears",
+      "nack_idle": "hold_scl_low_until_next_command",
+      "busy_set": "cmd_write_edge",
+      "start_status": "clear_ack_error_and_set_bus_active_on_cmd_write_edge",
+      "stop_status": "clear_bus_active_and_busy_on_last_quarter_end",
+      "write_ack_sample": "synchronized_sda_at_ack_quarter_2_start"
     },
     "i2cs": {
       "register_bits": 8,
@@ -2785,13 +2786,26 @@
       "incomplete_byte": "discard_on_start_or_stop_before_bit8",
       "external_write_vs_w1c": "master_wrote_ends_set",
       "references": [
-        "SPEC:9:p13",
+        "SPEC:9:p14",
         "I2CS-04",
         "I2CS-05",
         "I2CS-06",
         "I2CS-07",
-        "I2CS-08"
-      ]
+        "I2CS-08",
+        "I2CS-09"
+      ],
+      "input_action": "two_flop_synchronizer_plus_edge_flop",
+      "event_priority": [
+        "start",
+        "stop",
+        "scl_rise",
+        "scl_fall"
+      ],
+      "receive_commit": "scl_fall_ending_bit_8",
+      "addressed_clear": "start_or_stop_action_edge",
+      "transmit_capture": "scl_fall_ending_previous_ack_including_same_edge_core_write",
+      "sda_change": "scl_fall_or_release_on_start_stop",
+      "address_sample": "start_action_edge_including_same_edge_core_write"
     }
   },
   "requirements": [
@@ -2869,7 +2883,7 @@
       "id": "CNT-05",
       "classification": "specified",
       "references": [
-        "SPEC:7"
+        "SPEC:7:p10"
       ]
     },
     {
@@ -3002,7 +3016,7 @@
       "id": "I2CM-03",
       "classification": "specified",
       "references": [
-        "SPEC:9"
+        "SPEC:9:p13"
       ]
     },
     {
@@ -3030,7 +3044,14 @@
       "id": "I2CM-07",
       "classification": "specified",
       "references": [
-        "SPEC:9"
+        "SPEC:9:p14"
+      ]
+    },
+    {
+      "id": "I2CM-08",
+      "classification": "specified",
+      "references": [
+        "SPEC:9:p14"
       ]
     },
     {
@@ -3087,6 +3108,13 @@
       "classification": "specified",
       "references": [
         "SPEC:9"
+      ]
+    },
+    {
+      "id": "I2CS-09",
+      "classification": "specified",
+      "references": [
+        "SPEC:9:p15"
       ]
     },
     {
@@ -3226,7 +3254,7 @@
       "id": "RST-04",
       "classification": "specified",
       "references": [
-        "SPEC:10:p15"
+        "SPEC:10:p16"
       ]
     },
     {
@@ -3296,7 +3324,7 @@
       "id": "SPIS-02",
       "classification": "specified",
       "references": [
-        "SPEC:8"
+        "SPEC:8:p12"
       ]
     },
     {
@@ -3332,6 +3360,20 @@
       "classification": "specified",
       "references": [
         "SPEC:8"
+      ]
+    },
+    {
+      "id": "SPIS-08",
+      "classification": "specified",
+      "references": [
+        "SPEC:8:p12"
+      ]
+    },
+    {
+      "id": "SPIS-09",
+      "classification": "specified",
+      "references": [
+        "SPEC:8:p12"
       ]
     },
     {

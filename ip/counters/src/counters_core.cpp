@@ -6,7 +6,7 @@
 // Created     : 2026-11-14
 // Description : Counters functional core: 64-bit CYCLE and INSTRET.
 // =============================================================================
-// Counters functional core. Spec v1.1: counters register table (section 7), CNT-01..CNT-06,
+// Counters functional core. Spec v1.2.1: counters register table (section 7), CNT-01..CNT-06,
 // CORE-11, CORE-13, RST-01, RST-02 and the section 3 access rules.
 #include <kalam/ip/counters/counters_core.hpp>
 #include <kalam/regs/generated/ids.hpp>
@@ -47,11 +47,8 @@ core::core(const regs::bank_desc& desc, cycle_source source) : bank_(desc, *this
                     r[e.id].on_read == e.effect,
                 "counters register is not a read-only computed word with its read effect");
     }
-    // This core implements the BLOCKED behaviour for the latched halves, which await clarification
-    // of CNT-05. If the descriptor stops marking them conditional, CNT-05 has been clarified and
-    // this core must change with it.
-    require(r[ids::CYCLE_HI].conditional_question && r[ids::INSTRET_HI].conditional_question,
-            "counters bank no longer marks the latched high halves conditional");
+    require(!r[ids::CYCLE_HI].conditional_question && !r[ids::INSTRET_HI].conditional_question,
+            "counters bank must expose both latched high halves");
 }
 
 bool core::is_cycle_register(regs::reg_id id) const {
@@ -60,18 +57,11 @@ bool core::is_cycle_register(regs::reg_id id) const {
 
 regs::read_result core::computed_value(regs::reg_id id) const {
     if (!valid_) return {regs::status::blocked, 0, false, "unready_or_unknown_reset"};
-    auto high_half = [&](const counter& c) -> regs::read_result {
-        // CNT-05: whether boot_hold clears the latches is not specified. Neither value is chosen.
-        if (c.conditional)
-            return {regs::status::blocked, 0, false,
-                    bank_.describe().registers[id].conditional_question};
-        return {regs::status::ok, c.high_latch, true, nullptr}; // CNT-03, CNT-04
-    };
     switch (id) {
     case ids::CYCLE_LO: return {regs::status::ok, low(cycle_.value), true, nullptr};
-    case ids::CYCLE_HI: return high_half(cycle_);
+    case ids::CYCLE_HI: return {regs::status::ok, cycle_.high_latch, true, nullptr};
     case ids::INSTRET_LO: return {regs::status::ok, low(instret_.value), true, nullptr};
-    case ids::INSTRET_HI: return high_half(instret_);
+    case ids::INSTRET_HI: return {regs::status::ok, instret_.high_latch, true, nullptr};
     default: return {regs::status::contract, 0, false, nullptr};
     }
 }
@@ -116,15 +106,11 @@ void core::step(const edge_input& in, output_sink&) {
         if (!latch) throw std::logic_error("read receipt for a register without a read effect");
         latch->high_latch = high(r->snapshot); // CNT-06: the same snapshot the read returned
         latch->latched = true;
-        latch->conditional = false;
     }
     if (in.ctrl.boot_hold) {
-        // CNT-05, RST-02: both counters cleared and stopped. A latched half is kept but becomes
-        // conditional on CNT-05, including one latched at this very edge.
-        for (counter* c : {&next_cycle, &next_instret}) {
-            c->value = 0;
-            if (c->latched) c->conditional = true;
-        }
+        // CNT-05, RST-02: hold clears only the live counters. Preserve both high latches.
+        next_cycle.value = 0;
+        next_instret.value = 0;
     } else {
         // CNT-01 (halted clocks included, CORE-13); CNT-02, CORE-11: only retirements.
         if (source_ == cycle_source::every_clock || in.ctrl.retire) ++next_cycle.value;
@@ -138,10 +124,8 @@ void core::advance_idle(std::uint64_t n, const ctrl_state& ctrl, const std::uint
     if (!ctrl.rst_n) throw std::logic_error("advance_idle is for running edges only");
     if (!valid_ || n == 0) return;
     if (ctrl.boot_hold) {
-        for (counter* c : {&cycle_, &instret_}) {
-            c->value = 0;
-            if (c->latched) c->conditional = true;
-        }
+        cycle_.value = 0;
+        instret_.value = 0;
         return;
     }
     if (source_ == cycle_source::every_clock || ctrl.retire) cycle_.value += n;

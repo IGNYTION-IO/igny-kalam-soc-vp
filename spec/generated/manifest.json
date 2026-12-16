@@ -1,6 +1,6 @@
 {
-  "canonical": "Spec v1.2\nkalam-config-1",
-  "config_sha256": "31204429221fb132cdc5788ec0886decdcebeaeabfd5829eba6ea1e77aa43026",
+  "canonical": "Spec v1.2.1\nkalam-config-1",
+  "config_sha256": "0a6fa781a11251e92f77939f2ca63ad67dd41fce4369a563030a2b4e8cb2ca80",
   "defaults": {
     "soc.clock_hz": 25000000,
     "soc.dmem_bytes": 256,
@@ -63,9 +63,9 @@
       }
     ]
   },
-  "label": "Kalam v1.2",
+  "label": "Kalam v1.2.1",
   "records": [],
-  "regmap_sha256": "d150c8869f6f1e9e99acaf6842f2ffc435c3084b49e9ffea886badeb8cae7a5b",
+  "regmap_sha256": "79baa6f2fd2ab0fb879619e18b31d3a3906115aa958b79f9a71b8e202ffccf62",
   "schema_version": 1,
   "simulation": {},
   "values": {

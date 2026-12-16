@@ -104,12 +104,8 @@ int main() {
     assert(counters_bank.has_read_effect(counters::CYCLE_LO));
     assert(!counters_bank.has_read_effect(counters::CYCLE_HI));
     const auto& high = counters_bank.describe().registers[counters::CYCLE_HI];
-    assert(std::strcmp(high.conditional_question, "Q-CNT05") == 0);
-    h.value = {status::blocked, 99, false, "Q-CNT05"};
-    auto blocked = counters_bank.peek(counters::CYCLE_HI);
-    assert(blocked.st == status::blocked && !blocked.value_valid);
-    assert(std::strcmp(blocked.question, "Q-CNT05") == 0);
-    // A core's valid LO snapshot makes only its corresponding HI valid again.
+    assert(high.conditional_question == nullptr);
+    // A LO receipt carries the opening value even if the core's current value changes.
     h.value = {status::ok, 7, true, nullptr};
     const auto receipt = h.make_receipt(counters::CYCLE_LO, 9, 30);
     h.value.value = 8;

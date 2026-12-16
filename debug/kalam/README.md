@@ -1,7 +1,7 @@
 # CPU debug binding
 
 The binding translates the debugger's RV32I requests to the settled CPU
-gate. Spec v1.2 governs the CPU and platform. The platform owns the runtime
+gate. Spec v1.2.1 governs the CPU and platform. The platform owns the runtime
 and its original budget. Construct the binding with the platform before
 elaboration and keep the platform alive until all interrupt producers stop.
 

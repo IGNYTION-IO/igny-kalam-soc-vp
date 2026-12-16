@@ -46,19 +46,19 @@ def load(path):
 def validate(data):
     require(data['schema_version'] == 1, 'unsupported schema version')
     require(data['product'] == 'Kalam-SoC', 'unexpected product')
-    require(data['source_version'].get('label') == 'Spec v1.2', 'source baseline must be Spec v1.2')
-    require(data['source_version']['selection'] == 'document_title', 'Spec v1.2 title must govern')
-    require(data['source_version']['title_blocks'] == 'v1.2' and
-            data['source_version']['page_headers'] == 'unversioned',
-            'Spec v1.2 title/header identity changed')
-    require(data['spec_default_label'] == 'Kalam v1.2', 'wrong spec-default label')
+    require(data['source_version'].get('label') == 'Spec v1.2.1', 'source baseline must be Spec v1.2.1')
+    require(data['source_version']['selection'] == 'document_title', 'Spec v1.2.1 title must govern')
+    require(data['source_version']['title_blocks'] == 'v1.2.1' and
+            data['source_version']['page_headers'] == 'absent',
+            'Spec v1.2.1 title/header identity changed')
+    require(data['spec_default_label'] == 'Kalam v1.2.1', 'wrong spec-default label')
     require(data['contract_status'] == 'audit_candidate', 'candidate status changed')
     counts = dict(TOP=3, MAP=7, CORE=13, KSB=5, MEM=4, BOOT=5, GPIO=2,
-                  CNT=6, SIM=1, SPIM=7, SPIS=7, I2CM=7, I2CS=8, CLK=1, RST=4)
+                  CNT=6, SIM=1, SPIM=7, SPIS=9, I2CM=8, I2CS=9, CLK=1, RST=4)
     expected_ids = {f'{prefix}-{i:02}' for prefix, count in counts.items() for i in range(1, count + 1)}
     entries = data['requirements']
     require(len(entries) == len(expected_ids) and {r['id'] for r in entries} == expected_ids,
-            'Spec v1.2 requirement set changed')
+            'Spec v1.2.1 requirement set changed')
     require(all(r['classification'] == ('undefined' if r['id'] == 'MAP-03' else 'specified')
                 for r in entries), 'source requirement classification changed')
     question_ids = [q['id'] for q in data['open_questions']]
@@ -170,8 +170,8 @@ def validate(data):
         classification='specified', read=0, write='ignore', halts=False,
         references=['MAP-07', 'MAP-02']), 'MAP-07 IMEM data access changed')
     require(data['policies']['access']['ro'] == 'read_only_writes_ignored_without_read_effect',
-            'Spec v1.2 RO access rule changed')
-    require(data['policies']['access']['wo'] == 'write_only_reads_zero', 'Spec v1.2 WO access rule changed')
+            'Spec v1.2.1 RO access rule changed')
+    require(data['policies']['access']['wo'] == 'write_only_reads_zero', 'Spec v1.2.1 WO access rule changed')
     for bank in data['banks']:
         require(bank['reserved_bits'] == 'read_zero_ignore_write', 'chip-wide reserved-bit rule changed')
         require(bank['undefined_offsets'] == 'read_zero_ignore_write_no_halt', 'MAP-06 bank holes changed')
@@ -232,13 +232,13 @@ class Checks(unittest.TestCase):
         for field, value in [('title_blocks', 'v1.1'), ('page_headers', 'v0.1')]:
             candidate = copy.deepcopy(self.data)
             candidate['source_version'][field] = value
-            with self.subTest(field=field), self.assertRaisesRegex(ContractError, 'Spec v1.2'):
+            with self.subTest(field=field), self.assertRaisesRegex(ContractError, 'Spec v1.2.1'):
                 validate(candidate)
 
     def test_superseded_source_baseline_is_rejected(self):
         candidate = copy.deepcopy(self.data)
         candidate['source_version']['label'] = 'Spec v1.0'
-        with self.assertRaisesRegex(ContractError, 'Spec v1.2'):
+        with self.assertRaisesRegex(ContractError, 'Spec v1.2.1'):
             validate(candidate)
 
 
@@ -256,7 +256,7 @@ def main():
         print(f'INVALID CONTRACT: {error}', file=sys.stderr)
         return 1
     print(json.dumps(dict(result='STRUCTURE_VALID', **result), sort_keys=True))
-    print('Spec v1.2 metadata only. No executable IP claim.')
+    print('Spec v1.2.1 metadata only. No executable IP claim.')
     return 0
 
 
