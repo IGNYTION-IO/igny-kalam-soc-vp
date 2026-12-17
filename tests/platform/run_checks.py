@@ -160,7 +160,14 @@ def main():
     ctest_report = ctest_checks(build)
     with tempfile.TemporaryDirectory(prefix='kalam-wrapper-negatives-') as tmp:
         scratch = Path(tmp)
-        run(['/usr/bin/cmake', *configure, '-B', scratch / 'host-cmake'], expected=1, marker='KALAM_PIN_REFUSED')
+        # A byte-identical copy of the pinned CMake at another path, as a second installation would
+        # be. It runs, so the guard's identity comparison is exercised rather than a missing-file
+        # path, and the check needs no CMake from the host.
+        foreign_cmake = scratch / 'foreign-cmake'
+        shutil.copytree(CMAKE.parents[1], foreign_cmake, symlinks=True)
+        run([foreign_cmake / 'tool_bin/cmake', '--version'], marker='cmake version 4.4.5', quiet=True)
+        run([foreign_cmake / 'tool_bin/cmake', *configure, '-B', scratch / 'foreign-cmake-build'],
+            expected=1, marker='KALAM_PIN_REFUSED')
         header_negatives(scratch)
         # A byte-identical copy of each SDK library, under the SONAME the executable needs, in a
         # directory searched before the SDK: only its path differs, and that must be refused.

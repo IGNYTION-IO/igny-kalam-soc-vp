@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -45,8 +46,8 @@ def main():
                for f in (ROOT / tree).rglob('*') if f.is_file()}
     report = dict(scope='word-aligned KSB to UT/LT GPIO and counters', sources=sources, commands=[], checks=[])
 
-    def run(argv, code=0, marker=None):
-        result = subprocess.run([str(x) for x in argv], capture_output=True, text=True, timeout=60)
+    def run(argv, code=0, marker=None, env=None):
+        result = subprocess.run([str(x) for x in argv], capture_output=True, text=True, timeout=60, env=env)
         report['commands'].append(dict(argv=[str(x) for x in argv], code=result.returncode, stdout=result.stdout, stderr=result.stderr))
         output = result.stdout + result.stderr
         if result.returncode != code or (marker and marker not in output):
@@ -126,7 +127,15 @@ def main():
             helper_original = helper.read_text()
             helper.write_text(helper_original.replace('set(OBJCACHE_ENABLED OFF)', '# cache guard removed'))
             wrapper_build = base / 'mutant-cache'
-            run([CMAKE, '-S', mutant / 'tests/rtl', '-B', wrapper_build, '-DCMAKE_MAKE_PROGRAM=' + str(MAKE), '-DKALAM_PYTHON=' + str(PYTHON)])
+            # A stand-in ccache first on PATH, so the upstream package finds one on every machine.
+            # Without it this mutant changes nothing on a host that has no ccache installed.
+            stand_in = base / 'stand-in-ccache'
+            stand_in.mkdir()
+            (stand_in / 'ccache').write_text('#!/bin/sh\n[ "$1" = --version ] && { echo "ccache stand-in"; exit 0; }\nexec "$@"\n')
+            (stand_in / 'ccache').chmod(0o755)
+            with_ccache = dict(os.environ, PATH=f'{stand_in}{os.pathsep}{os.environ.get("PATH", "")}')
+            run([CMAKE, '-S', mutant / 'tests/rtl', '-B', wrapper_build, '-DCMAKE_MAKE_PROGRAM=' + str(MAKE), '-DKALAM_PYTHON=' + str(PYTHON)],
+                env=with_ccache)
             spec = importlib.util.spec_from_file_location('wrapper_checks', ROOT / 'tests/rtl/run_checks.py')
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)

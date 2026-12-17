@@ -97,6 +97,12 @@ set_tests_properties(platform_build_hooks PROPERTIES LABELS build-hooks)
 add_test(NAME platform_ctest_inventory
   COMMAND "${KALAM_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/platform/test_ctest_inventory.py")
 set_tests_properties(platform_ctest_inventory PROPERTIES LABELS build-hooks)
+# Checks must not depend on host packages beyond the guide's prerequisites.
+add_test(NAME host_paths
+  COMMAND "${KALAM_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/host/check_host_paths.py")
+add_test(NAME host_paths_self_test
+  COMMAND "${KALAM_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/host/check_host_paths.py" --self-test)
+set_tests_properties(host_paths host_paths_self_test PROPERTIES LABELS host-paths)
 if(TARGET kalam_ip_gpio AND TARGET kalam_ip_counters)
   add_executable(kalam_ip_binding_test tests/platform/ip/main.cpp)
   target_link_libraries(kalam_ip_binding_test PRIVATE kalam_platform_ip)
