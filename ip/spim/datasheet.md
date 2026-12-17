@@ -1,6 +1,6 @@
 # SPI master — datasheet
 
-**Kalam IP contract 3** · source: Kalam-SoC Specification, Spec v1.1 · rungs implemented: UT, LT
+**Kalam IP contract 3** · source: Kalam-SoC Specification, Spec v1.2.1 · rungs implemented: UT, LT
 (CX: not implemented; `abstraction = cx` is refused).
 
 **Specification IDs covered:** section 8 SPI master register table, SPIM-01 to SPIM-07, section 2
@@ -122,8 +122,11 @@ reply is recorded at that time; the completion edge then samples it. No reply ar
 `spi_device_if` (`kalam/ip/spim/spi_bus.hpp`):
 - `chip_select(selected, delay)`: the device's select changed at now + delay.
 - `transfer(frame, delay)`: one byte starting at now + delay. `frame` holds `mosi` (wire order),
-  `cpol`, `cpha` and `duration` (16 × (`CLKDIV` + 1) clocks at LT, zero at UT). It returns the byte
-  the device drives on MISO, in wire order.
+  `cpol`, `cpha`, `duration` (16 × (`CLKDIV` + 1) clocks at LT, zero at UT), `clock` (the clock
+  period at LT, zero at UT) and `half` (`CLKDIV` + 1, the clocks per `spim_sclk` half period, at
+  both rungs). From these a device that works on the clock, such as the SPI slave, places each
+  `spim_sclk` and `spim_mosi` change on its edge; the header (`spi_bus.hpp`) gives the toggle and
+  data edges of each mode. It returns the byte the device drives on MISO, in wire order.
 
 A device is called only while its select is low. A peripheral debug write is refused (0 bytes,
 `initiator-contract`); a debug read returns the register value with no side effect, so it does not

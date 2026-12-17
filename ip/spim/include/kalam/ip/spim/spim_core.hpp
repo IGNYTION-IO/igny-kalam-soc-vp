@@ -6,7 +6,7 @@
 // Created     : 2026-11-27
 // Description : SPI master functional core interface.
 // =============================================================================
-// SPI master functional core. Spec v1.1 section 8 (SPI master table), SPIM-01 to SPIM-07,
+// SPI master functional core. Spec v1.2.1 section 8 (SPI master table), SPIM-01 to SPIM-07,
 // section 3, MAP-03, KSB-03, RST-01. One implementation shared by the UT and LT views; it knows no
 // time, CPU, address or neighbour.
 //

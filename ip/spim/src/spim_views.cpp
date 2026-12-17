@@ -78,6 +78,8 @@ bool device_ports::send(const output_record& r, const sc_time& delay, const sc_t
     f.cpol = t.cpol;
     f.cpha = t.cpha;
     f.duration = period * static_cast<double>(t.clocks());
+    f.clock = period;
+    f.half = std::uint32_t(t.clkdiv) + 1u; // SPIM-06: a half period is CLKDIV + 1 clocks
     is_transfer = true;
     const int sel = t.selected();
     if (sel >= 0 && port(std::uint32_t(sel)).size()) {

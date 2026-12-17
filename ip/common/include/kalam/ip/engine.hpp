@@ -103,6 +103,9 @@ public:
     // The closed form for n further edges with ctrl.rst_n true, no plan and constant inputs,
     // none of which changes a device-visible output. It must equal n calls of step().
     virtual void advance_idle(std::uint64_t n, const ctrl_state&, const std::uint32_t* inputs) = 0;
+    // n further reset edges straight after a step() with ctrl.rst_n false: the reset state holds,
+    // so the engine does not call step() for them. A core that numbers its edges counts them here.
+    virtual void hold_reset(std::uint64_t /*n*/) {}
     // The earliest edge after `applied` at which F changes a device-visible output without a bus
     // access, or nothing.
     virtual std::optional<std::uint64_t> next_output_edge(std::uint64_t applied) const = 0;

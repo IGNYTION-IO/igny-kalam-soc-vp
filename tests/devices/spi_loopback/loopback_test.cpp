@@ -9,7 +9,7 @@
 // SPI loopback test device on the SPI master's chip select 0, at UT and at LT: every byte sent
 // while it is selected comes back unchanged, in every mode and bit order (SPIM-01); a byte sent
 // with no select low reaches no device and receives 0. Expected values are typed by hand from
-// Spec v1.1 section 8 (SPI master table, SPIM-01, SPIM-04).
+// Spec v1.2.1 section 8 (SPI master table, SPIM-01, SPIM-04).
 #include "../../ip/common/bus.hpp"
 #include "../../ip/common/check.hpp"
 #include "../../ip/common/manifest_identity.hpp"

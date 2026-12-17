@@ -10,7 +10,7 @@
 // transfers reach the selected device at their edge time; BUSY lasts 16 x (CLKDIV + 1) clocks at
 // LT and is never observed at UT; a reply recorded mid-advance by a decoupled initiator is sampled
 // at the completion edge; an unselected transfer receives 0; UT and LT give the same function; the
-// parameters refuse unsupported values. Expected values are typed by hand from Spec v1.1 (section 8
+// parameters refuse unsupported values. Expected values are typed by hand from Spec v1.2.1 (section 8
 // SPI master table, SPIM-01 to SPIM-07, section 3) and Kalam IP contract 3 (C5, C8, C9, E6, R2).
 #include "../common/bus.hpp"
 #include "../common/check.hpp"
@@ -73,14 +73,14 @@ bool fired(const view_base& v, const std::string& id) {
 struct probe final : sc_module, M::spi_device_if {
     sc_export<M::spi_device_if> spi{"spi"};
     std::vector<std::pair<sc_time, bool>> selects;
-    struct seen { sc_time at; std::uint8_t mosi; bool cpol, cpha; sc_time duration; };
+    struct seen { sc_time at; std::uint8_t mosi; bool cpol, cpha; sc_time duration, clock; std::uint32_t half; };
     std::vector<seen> frames;
     std::deque<std::uint8_t> replies;
     std::uint8_t (*answer)(std::uint8_t) = nullptr;
     explicit probe(sc_module_name n) : sc_module(n) { spi.bind(*this); }
     void chip_select(bool s, const sc_time& d) override { selects.emplace_back(sc_time_stamp() + d, s); }
     std::uint8_t transfer(const M::spi_frame& f, const sc_time& d) override {
-        frames.push_back({sc_time_stamp() + d, f.mosi, f.cpol, f.cpha, f.duration});
+        frames.push_back({sc_time_stamp() + d, f.mosi, f.cpol, f.cpha, f.duration, f.clock, f.half});
         if (answer) return answer(f.mosi);
         if (replies.empty()) return 0xFF;
         const std::uint8_t r = replies.front();
@@ -289,7 +289,8 @@ int sc_main(int argc, char** argv) {
     sc_start(at_edge(2000));
 
     add_case("SPIM-02, SPIM-04, SPIM-06, E6, R2: selects and transfers reach the selected device "
-             "at their edge; BUSY lasts 16 x (CLKDIV + 1) clocks (LT)", [&] {
+             "at their edge, with the clock period and CLKDIV + 1 clocks per half period; BUSY "
+             "lasts 16 x (CLKDIV + 1) clocks (LT)", [&] {
         using sel = std::vector<std::pair<sc_time, bool>>;
         CHECK(timing.dev0.selects == (sel{{SC_ZERO_TIME, false}, {at_edge(3), true},
                                           {at_edge(23), false}}));
@@ -303,6 +304,8 @@ int sc_main(int argc, char** argv) {
             CHECK_EQ(f0.mosi, std::uint8_t(0xA5));
             CHECK(!f0.cpol && !f0.cpha);
             CHECK(f0.duration == T * 16.0);
+            CHECK(f0.clock == T); // the clock timing a clocked device places its pins with
+            CHECK_EQ(f0.half, 1u); // CLKDIV = 0
             CHECK(timing.dev1.frames[0].at == at_edge(24));
             CHECK_EQ(timing.dev1.frames[0].mosi, std::uint8_t(0x5A));
         }
@@ -341,6 +344,8 @@ int sc_main(int argc, char** argv) {
         if (!ut.dev0.frames.empty()) {
             CHECK_EQ(ut.dev0.frames[0].mosi, std::uint8_t(0x80));
             CHECK(ut.dev0.frames[0].duration == SC_ZERO_TIME);
+            CHECK(ut.dev0.frames[0].clock == SC_ZERO_TIME);
+            CHECK_EQ(ut.dev0.frames[0].half, 4u); // CLKDIV at reset is 3
             CHECK(ut.dev0.frames[0].at == SC_ZERO_TIME);
         }
         CHECK(ut.other.frames.empty());
@@ -372,7 +377,8 @@ int sc_main(int argc, char** argv) {
         CHECK_EQ(eq.lt_dev.frames.size(), eq.ut_dev.frames.size());
         for (std::size_t i = 0; i < eq.lt_dev.frames.size() && i < eq.ut_dev.frames.size(); ++i) {
             const auto &a = eq.lt_dev.frames[i], &b = eq.ut_dev.frames[i];
-            CHECK(a.mosi == b.mosi && a.cpol == b.cpol && a.cpha == b.cpha);
+            CHECK(a.mosi == b.mosi && a.cpol == b.cpol && a.cpha == b.cpha && a.half == b.half);
+            CHECK(a.clock == T && b.clock == SC_ZERO_TIME);
             CHECK_EQ(a.cpol, bool(i / 2 & 2)); // mode = i / 2; CPOL is bit 1 of the mode
             CHECK_EQ(a.cpha, bool(i / 2 & 1));
         }

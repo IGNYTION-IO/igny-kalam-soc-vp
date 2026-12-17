@@ -209,6 +209,7 @@ bool engine::advance_to(std::uint64_t target) {
                 // Further reset edges repeat the reset state; each one is a new epoch.
                 epoch_ += end - k;
                 stats_.reset_edges += end - k;
+                core_.hold_reset(end - k);
                 applied_ = end;
             }
         } else {

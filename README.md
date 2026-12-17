@@ -90,9 +90,9 @@ add `--max-cycles N`). The [runner's guide](vp/README.md) has every option.
 ## What works today
 
 Firmware can use GPIO, the counters and simulation control. **The SPI and I2C blocks are not in the
-chip yet:** the SPI master, the I2C master and the I2C slave are models that so far run only in their
-own tests, and the SPI slave has no model. Firmware that reads or writes a register of any of the four
-stops the run with `ERROR … code=IP_NOT_IMPLEMENTED` and exit code 4.
+chip yet:** the SPI master and slave and the I2C master and slave are models that so far run only in
+their own tests. Firmware that reads or writes a register of any of the four stops the run with
+`ERROR … code=IP_NOT_IMPLEMENTED` and exit code 4.
 
 | Area | State |
 | --- | --- |
@@ -101,6 +101,7 @@ stops the run with `ERROR … code=IP_NOT_IMPLEMENTED` and exit code 4.
 | GPIO, counters, simulation control | UT and LT |
 | Demo board | LEDs and buttons on the eight GPIO pins: live in the terminal (`--interactive`), or scripted and printed (`--press`, `--pins`) ([Try the demos](#try-the-demos)) |
 | SPI master, with an SPI loopback board device | Model only, at UT and LT; not in the chip yet |
+| SPI slave, with its boot port and mailbox, and an SPI boot host for its tests | Model only, at UT and LT; not in the chip yet. Three points that the specification leaves open are labelled provisional |
 | I2C master, with an I2C register board device | Model only, at UT and LT; not in the chip yet. Still follows Specification v1.2 |
 | I2C slave | Model only, at UT and LT; not in the chip yet. Still follows Specification v1.2, with its bus-edge timing taken from the reference RTL and labelled provisional |
 | GDB debugging | A GDB remote-protocol server bound to the core: breakpoints, watchpoints (including peripheral addresses; a write-only register needs `awatch`), single-step, register reads and writes, and memory reads, at UT and LT. Attach GDB to a firmware run from the command line with `vp/kalam_vp.py run <elf> --preset ut\|lt --gdb` ([step 8 of the setup guide](docs/GETTING_STARTED.md#8-debug-firmware-with-gdb)) |
@@ -111,7 +112,7 @@ stops the run with `ERROR … code=IP_NOT_IMPLEMENTED` and exit code 4.
 | RTL level | Verilator build, CCI-selectable wrappers and a KSB pin adapter, proven on probe modules |
 
 **Not there yet:** the other core blocks as your own RTL inside the chip (the program counter and
-the register file come next); SPI and I2C inside the chip; the SPI slave model and SPI boot; the
+the register file come next); SPI and I2C inside the chip; booting the chip over SPI; the
 cycle-exact level; the temperature sensor, EEPROM and I/O-expander board devices.
 
 ## Repository map

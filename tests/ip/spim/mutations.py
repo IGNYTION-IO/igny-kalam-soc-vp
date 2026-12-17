@@ -126,6 +126,10 @@ MUTANTS = {
          "miso = port(std::uint32_t(sel ^ 1))->transfer(f, delay);")],
     "unselected-reads-ff": [
         (V, "        miso = 0;\n        ++undriven_;", "        miso = 0xFF;\n        ++undriven_;")],
+    "frame-clock-wrong": [
+        (V, "    f.clock = period;\n", "    f.clock = SC_ZERO_TIME;\n")],
+    "frame-half-without-plus-one (SPIM-06)": [
+        (V, "f.half = std::uint32_t(t.clkdiv) + 1u;", "f.half = std::uint32_t(t.clkdiv);")],
     "frame-duration-wrong": [
         (V, "f.duration = period * static_cast<double>(t.clocks());",
          "f.duration = period * static_cast<double>(t.clkdiv + 1);")],

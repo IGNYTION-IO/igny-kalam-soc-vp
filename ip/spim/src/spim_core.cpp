@@ -6,7 +6,7 @@
 // Created     : 2026-11-27
 // Description : SPI master functional core.
 // =============================================================================
-// SPI master functional core. Spec v1.1: SPI master table (section 8), SPIM-01 to SPIM-07,
+// SPI master functional core. Spec v1.2.1: SPI master table (section 8), SPIM-01 to SPIM-07,
 // section 3 access rules, KSB-03, RST-01, RST-02, RST-03.
 #include <kalam/ip/spim/spim_core.hpp>
 #include <kalam/regs/generated/ids.hpp>

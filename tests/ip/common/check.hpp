@@ -10,6 +10,7 @@
 #pragma once
 #include <cstdint>
 #include <cstdio>
+#include <exception>
 #include <functional>
 #include <sstream>
 #include <string>
@@ -68,7 +69,11 @@ inline int run_all(const char* filter = "") {
         if (*filter && c.first.find(filter) == std::string::npos) continue;
         r.current = c.first;
         const int before = r.failures;
-        c.second();
+        try {
+            c.second();
+        } catch (const std::exception& x) { // a failed check of this case; the next cases still run
+            fail(__FILE__, __LINE__, std::string("the case ended early: ") + x.what());
+        }
         ++ran;
         std::printf("%s %s\n", r.failures == before ? "ok  " : "FAIL", c.first.c_str());
     }

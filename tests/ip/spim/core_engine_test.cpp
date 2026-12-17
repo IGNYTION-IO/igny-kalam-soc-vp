@@ -7,7 +7,7 @@
 // Description : SPI master functional core tests on the shared edge engine.
 // =============================================================================
 // SPI master functional core and the shared edge engine, without SystemC.
-// Expected values are typed by hand from Spec v1.1 (section 8 SPI master table, SPIM-01 to
+// Expected values are typed by hand from Spec v1.2.1 (section 8 SPI master table, SPIM-01 to
 // SPIM-07, section 3, MAP-03, MAP-06, KSB-03, KSB-04, RST-01 to RST-03) and Kalam IP contract 3
 // (K2, R2, R4).
 #include "../common/check.hpp"
