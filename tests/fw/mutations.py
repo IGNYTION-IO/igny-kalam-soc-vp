@@ -59,9 +59,10 @@ MUTATIONS = [
     ('crt0_exit_drops_a0', 'crt0.S',
      'sw      a0, %lo(__kalam_sim_exit)(t0)', 'sw      zero, %lo(__kalam_sim_exit)(t0)',
      "EXIT must store main's return value"),
+    # The dense switch in week1_arith becomes a table too, so the demos' own build stops first.
     ('allow_jump_tables', 'Makefile',
      '-fno-builtin -fno-jump-tables -fno-tree-switch-conversion', '-fno-builtin -fno-tree-switch-conversion',
-     'switch_jump_table: build failed'),
+     'build A: build failed'),
     ('allow_switch_tables', 'Makefile',
      '-fno-builtin -fno-jump-tables -fno-tree-switch-conversion', '-fno-builtin -fno-jump-tables',
      'switch_value_table: build failed'),

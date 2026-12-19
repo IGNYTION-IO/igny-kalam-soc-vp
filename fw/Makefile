@@ -38,7 +38,7 @@ BUILD ?= build
 ifeq ($(strip $(BUILD)),)
 $(error BUILD must name a directory)
 endif
-DEMOS ?= blink counters toggle button_counter registers
+DEMOS ?= blink counters toggle button_counter registers week1_arith
 
 # Bytes of DMEM that .bss must leave free for the stack. Our choice, not a Spec number:
 # raise it for deeper call chains. link.ld refuses a build that leaves less.

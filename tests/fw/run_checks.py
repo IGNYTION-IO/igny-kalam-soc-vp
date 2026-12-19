@@ -27,7 +27,7 @@ RISCV_TOOLS = HOME / 'Crucible/tools/riscv-none-elf-gcc/14.2.0/tool_bin'
 READELF = RISCV_TOOLS / 'riscv-none-elf-readelf'
 OBJDUMP = RISCV_TOOLS / 'riscv-none-elf-objdump'
 NM = RISCV_TOOLS / 'riscv-none-elf-nm'
-DEMOS = ('blink', 'counters', 'toggle', 'button_counter', 'registers')
+DEMOS = ('blink', 'counters', 'toggle', 'button_counter', 'registers', 'week1_arith')
 FW_SOURCES = ('Makefile', 'link.ld', 'layout.ld.in', 'crt0.S') + tuple(f'demos/{name}.c' for name in DEMOS)
 
 # The 37 RV32I instructions plus FENCE, ECALL and EBREAK (Spec v1.1 CORE-03, CORE-08, CORE-12),

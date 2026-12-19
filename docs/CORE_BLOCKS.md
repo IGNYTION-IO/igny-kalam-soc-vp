@@ -53,7 +53,9 @@ of that one (section 2).
 [`rtl/core/week1/`](../rtl/core/week1/) gives them the block's ports: `week1/alu_adder.sv` uses
 your `adder #(.W(32))` (ports `a`, `b`, `cin`, `sum`, `cout`), and `week1/br_cmp.sv` uses your
 `comparator #(.W(32))` (ports `a`, `b`, `is_signed`, `lt`, `eq`, `gt`). You do not edit the
-wrappers.
+wrappers. `week1/alu_adder.sv` leaves your `cout` unconnected, so it cannot show a wrong carry out;
+[`week1_split/alu_adder.sv`](../rtl/core/week1_split/) uses two 16-bit copies of your adder and can.
+The [Week 1 lab](WEEK1_LAB.md) goes through both, step by step.
 
 ## 2. Build the chip with it
 

@@ -40,7 +40,7 @@ export BUILD="$PWD/../igny-kalam-soc-vp-build"
 igny run cmake -S . -B "$BUILD"
 igny run cmake --build "$BUILD" -j8
 igny run ctest --test-dir "$BUILD" -j8            # 100% tests passed
-igny run make -C fw BUILD="$BUILD/fw"             # builds the five demos
+igny run make -C fw BUILD="$BUILD/fw"             # builds the six demos
 igny run vp/kalam_vp.py run "$BUILD/fw/counters.elf" --preset lt --build "$BUILD"
 # kalam-vp: PASS exit=0 preset=lt (loosely timed) cycles=350 instret=345 ...
 ```

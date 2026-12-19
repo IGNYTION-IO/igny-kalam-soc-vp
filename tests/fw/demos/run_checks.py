@@ -5,12 +5,13 @@
 # Author      : Soumyajeet Mandal <soumyajeet.mandal@ignytion.io>
 # File        : run_checks.py
 # Created     : 2026-12-11
-# Description : Run the toggle, button_counter and registers demos on the virtual prototype.
+# Description : Run the toggle, button_counter, registers and week1_arith demos on the virtual prototype.
 # =============================================================================
-"""Run the toggle, button_counter and registers demos on the virtual prototype and check them.
+"""Run the toggle, button_counter, registers and week1_arith demos on the virtual prototype and check them.
 
 - registers passes at ut and lt and prints its eleven step lines exactly, with the board off and
   with it on (--pins), where it also shows its OE and OUT writes on the pins;
+- week1_arith passes at ut and lt and prints ok for each of its 22 checks;
 - toggle, built with short delays, gives the expected --pins sequence, each step at least
   STEP_CYCLES after the one before;
 - button_counter, driven by --press scripts, prints the exact count= lines, shows each count on its
@@ -57,6 +58,9 @@ REGISTERS_CONSOLE = [
 ]
 # Its GPIO writes as the pins show them: OE = 0x0f, then OUT = 0x05, 0x0f, 0x0c, 0xf3.
 REGISTERS_PINS = [(0x00, 0x0f), (0x05, 0x0f), (0x0f, 0x0f), (0x0c, 0x0f), (0xf3, 0x0f)]
+
+# week1_arith: one line per check of the adder and the comparator (fw/demos/week1_arith.c).
+WEEK1_CONSOLE = [f'{number:2} ok' for number in range(1, 23)]
 
 # toggle, built short: the delay between steps, and two rounds so that the round loop repeats.
 TOGGLE_STEP_CYCLES = 300
@@ -185,6 +189,13 @@ def registers_cases(runner, images):
         print(f'FW_DEMO_PASS {run.label} pin_changes={len(run.gpio)}', flush=True)
 
 
+def week1_cases(runner, images):
+    for preset in ('ut', 'lt'):
+        run = runner.run(f'week1_arith_{preset}', images / 'week1_arith.elf', preset).passed(preset)
+        check(run.console == WEEK1_CONSOLE, f'{run.label}: console {run.console} is not {WEEK1_CONSOLE}')
+        print(f'FW_DEMO_PASS {run.label} checks={len(run.console)}', flush=True)
+
+
 def toggle_cases(runner, images):
     elf = images / 'toggle.elf'
     expected = [(0x00, 0xff)] + [(out, 0xff) for out in toggle_round() * TOGGLE_ROUNDS]
@@ -231,7 +242,8 @@ def button_cases(runner, images):
                START_BUDGET)
 
 
-CASES = {'registers': registers_cases, 'toggle': toggle_cases, 'button_counter': button_cases}
+CASES = {'registers': registers_cases, 'week1_arith': week1_cases, 'toggle': toggle_cases,
+         'button_counter': button_cases}
 
 
 def checks(args, scratch):

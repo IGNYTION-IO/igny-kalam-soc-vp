@@ -21,7 +21,8 @@ to follow. The SPI and I2C blocks are not in the chip prototype yet
 Follow the [setup guide](docs/GETTING_STARTED.md) to install the tools with the `igny` CLI,
 clone the repository, build and test the prototype, and try the firmware demos. To run firmware
 with your own core blocks, continue with
-[Your core blocks inside the chip](docs/CORE_BLOCKS.md). The [cheat sheet](docs/CHEATSHEET.md) has
+[Your core blocks inside the chip](docs/CORE_BLOCKS.md), or work through the
+[Week 1 lab](docs/WEEK1_LAB.md) step by step with your adder and comparator. The [cheat sheet](docs/CHEATSHEET.md) has
 every command on one page.
 
 ## Try the demos
@@ -106,7 +107,7 @@ their own tests. Firmware that reads or writes a register of any of the four sto
 | I2C slave | Model only, at UT and LT; not in the chip yet. Still follows Specification v1.2, with its bus-edge timing taken from the reference RTL and labelled provisional |
 | GDB debugging | A GDB remote-protocol server bound to the core: breakpoints, watchpoints (including peripheral addresses; a write-only register needs `awatch`), single-step, register reads and writes, and memory reads, at UT and LT. Attach GDB to a firmware run from the command line with `vp/kalam_vp.py run <elf> --preset ut\|lt --gdb` ([step 8 of the setup guide](docs/GETTING_STARTED.md#8-debug-firmware-with-gdb)) |
 | Register map | Generated from the specification: C++ register banks, the firmware header `fw/kalam.h` and SystemVerilog constants |
-| Firmware | Start-up code, linker layout, and five demos: `blink`, `counters`, `toggle`, `button_counter` and `registers` |
+| Firmware | Start-up code, linker layout, and six demos: `blink`, `counters`, `toggle`, `button_counter`, `registers` and `week1_arith` |
 | Running firmware | `vp/kalam_vp.py run <elf> --preset ut\|lt` runs an ELF to its end and prints the console output and a result line: PASS, FAIL, BUDGET, SHADOW, HALT (the CPU stopped on an illegal instruction, ECALL/EBREAK or a misaligned access) or ERROR, each with its own exit code ([all of them](vp/README.md#the-result-line-and-exit-codes)) |
 | Your core blocks | The ALU (`alu`), its adder alone (`alu_adder`), the immediate generator (`imm_gen`) and the branch comparator (`br_cmp`) can each run as the C++ model, as your own SystemVerilog compiled by Verilator, or as both side by side (shadow), which stops at the first instruction where they disagree. At UT and LT. Reference RTL and student wrappers are included ([guide](docs/CORE_BLOCKS.md)) |
 | RTL level | Verilator build, CCI-selectable wrappers and a KSB pin adapter, proven on probe modules |

@@ -31,6 +31,12 @@ MUTATIONS = [
      '(61_000, UP), ', '', 'button_counter', 'button_counter_lt: count lines'),
     ('registers_wrong_expected_value', 'fw', 'demos/registers.c',
      'GPIO_OUT, 0xf3u);', 'GPIO_OUT, 0xf4u);', 'registers', 'registers_ut: expected PASS exit=0'),
+    ('week1_arith_wrong_expected_sum', 'fw', 'demos/week1_arith.c',
+     'add_check(0x7fffffffu, 0x00000001u, 0x80000000u);', 'add_check(0x7fffffffu, 0x00000001u, 0x80000001u);',
+     'week1_arith', 'week1_arith_ut: expected PASS exit=0'),
+    # The last check is not run: main still returns 0, so only the console lines show it.
+    ('week1_arith_skips_the_last_check', 'fw', 'demos/week1_arith.c',
+     '    branch_check(BR_BGEU, 0x7fffffffu, 0x80000000u, 0u);', '', 'week1_arith', 'week1_arith_ut: console'),
     ('button_counter_counts_levels', 'fw', 'demos/button_counter.c',
      'uint32_t pressed = now & ~before;', 'uint32_t pressed = now;', 'button_counter',
      'button_counter_lt: count lines'),
