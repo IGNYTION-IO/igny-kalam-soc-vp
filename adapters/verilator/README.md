@@ -36,7 +36,7 @@ Both native views are compiled, but only the selected one is instanced. This
 selects independently wrapped **SystemC module boundaries**. Sub-block selection
 inside a single Verilated structural core requires the supplied block interfaces
 and a structural SV generator; this wrapper does not implement that composition.
-The wrapper probe has no Kalam block ports and makes no Spec v1.1 conformance,
+The wrapper probe has no Kalam block ports and makes no Spec v1.2.1 conformance,
 KSB, ISA, shadow-mode, or lockstep claim.
 
 The build audits actual compiler dependencies for the managed SystemC/CCI and

@@ -8,7 +8,7 @@
 // =============================================================================
 /* registers: a self-checking tour of the GPIO and counter registers and of data memory.
  * Checks: section 3 access rules, section 7 GPIO and counter registers, GPIO-01, CNT-01, CNT-02,
- * MEM-03, MEM-04. Spec v1.2.1; SWIG v1.1 sections 5 and 8.
+ * MEM-03, MEM-04. Spec v1.2.1; SWIG v1.2 sections 5 and 8.
  *
  * Each step does one access, or a few, and prints one line: its number, what it did, and the
  * value read back in hex where there is one. For example

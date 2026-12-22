@@ -6,7 +6,7 @@
 // Created     : 2026-11-26
 // Description : IMEM and DMEM functional cores.
 // =============================================================================
-// Memory functional cores. Spec v1.1 section 3 (memory map), section 6 (MEM-01, MEM-03, MEM-04),
+// Memory functional cores. Spec v1.2.1 section 3 (memory map), section 6 (MEM-01, MEM-03, MEM-04),
 // MAP-01, MAP-05, KSB-01, KSB-02, and Kalam IP contract 3 (C1.4, C1.6, R6). One implementation
 // shared by the UT and LT views; it knows no time, CPU, address or neighbour.
 #pragma once

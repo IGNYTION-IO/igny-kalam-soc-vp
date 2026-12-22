@@ -97,8 +97,10 @@ igny run ctest --test-dir "$BUILD" -j8
 The build should finish with no warnings, and CTest should end with
 `100% tests passed`. A first build takes a minute or two.
 
-The tests cover the core, the memories and every peripheral at the untimed (UT) and loosely
-timed (LT) levels, the chip composition, the register generator and the GDB server.
+The tests cover the core, the memories and every peripheral model at the untimed (UT) and loosely
+timed (LT) levels, the chip composition, the RTL core blocks, the firmware demos and the GDB
+server. The SPI and I2C models are tested on their own, because they are not in the chip yet
+([what works today](../README.md#what-works-today)).
 
 ## 6. Build the firmware demos
 
@@ -107,8 +109,9 @@ igny run make -C fw BUILD="$BUILD/fw"
 ls "$BUILD/fw"
 ```
 
-This builds `blink` and `counters` with riscv-none-elf-gcc 14.2.0 for the Harvard memory map,
-and checks that each fits in the 1 KB instruction memory.
+This builds the six demos, `blink`, `counters`, `toggle`, `button_counter`, `registers` and
+`week1_arith`, with riscv-none-elf-gcc 14.2.0 for the Harvard memory map, and checks that each fits
+in the 1 KB instruction memory.
 
 ## 7. Run the deeper checks (optional)
 
@@ -185,7 +188,8 @@ igny run vp/kalam_vp.py run "$BUILD/fw/counters.elf" --preset lt --build "$BUILD
 ```
 
 Its options, result line and exit codes are in [Run a program](../vp/README.md). To run your own
-`alu_adder` or `br_cmp` RTL inside the chip, see [Your core blocks inside the chip](CORE_BLOCKS.md).
+RTL for `alu`, `alu_adder`, `imm_gen` or `br_cmp` inside the chip, see
+[Your core blocks inside the chip](CORE_BLOCKS.md).
 
 ## Troubleshooting
 

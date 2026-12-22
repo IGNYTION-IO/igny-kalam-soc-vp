@@ -40,7 +40,7 @@ inline pure_ksb_reader register_reader(const kalam::regs::bank& bank) {
         return result;
     };
 }
-// Spec v1.1 KSB-01..04. The platform binds one target using target-local byte
+// Spec v1.2.1 KSB-01..04. The platform binds one target using target-local byte
 // addresses; global decoding/one-hot slave selection remains its responsibility.
 class ksb_pins : public sc_core::sc_module {
 public:

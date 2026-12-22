@@ -59,7 +59,7 @@ FAULTS = (
     ('ignore_stale', 'interactive', 'if (token != g.token)', 'if (false && token != g.token)',
      'expected debug refusal'),
     ('omit_fetch_accounting', 'common',
-     'const auto word = transport(true, admitted.pc, 4, true, 0, admitted.cycle);',
+     'const auto word = transport(true, fetch_address(admitted.pc), 4, true, 0, admitted.cycle);',
      'const auto word = admitted.planned.instruction();', 'exact program execution counts'),
 )
 

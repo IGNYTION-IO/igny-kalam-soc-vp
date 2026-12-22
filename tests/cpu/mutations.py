@@ -17,7 +17,7 @@ import tempfile
 
 ROOT=Path(__file__).resolve().parents[2]
 CASES=[
-    ('JALR bit zero', 'target(value & ~std::uint32_t{1});', 'target(value);'),
+    ('JALR bit zero', 'pins.alu_res & ~std::uint32_t{1}', 'pins.alu_res'),
     ('shift amount', 'lhs << (rhs & 31)', 'lhs << (rhs & 15)'),
     ('signed compare', '(a ^ 0x80000000u) < (b ^ 0x80000000u)', 'a < b'),
     ('logical right', 'lhs >> (rhs & 31)', 'arithmetic_right(lhs, rhs)'),
@@ -25,13 +25,13 @@ CASES=[
     ('store lanes', '(b & ((1u << (width*8))-1)) << ((address & 3)*8)', '(b & ((1u << (width*8))-1))'),
     ('load misalignment', 'if (address & (width-1)) { halt(halt_reason::misaligned_load); break; }',
      'if (false && (address & (width-1))) { halt(halt_reason::misaligned_load); break; }'),
-    ('target alignment', 'if (address & 3) halt(halt_reason::misaligned_target);',
-     'if (false && (address & 3)) halt(halt_reason::misaligned_target);'),
+    ('target alignment', 'else if (misaligned) halt(halt_reason::misaligned_target);',
+     'else if (false && misaligned) halt(halt_reason::misaligned_target);'),
     ('reserved funct7',
-     'if (f7 == 0) return {true, imm_type::i, operands::registers, operations[f3]};',
-     'if (f7 <= 32) return {true, imm_type::i, operands::registers, operations[f3]};'),
-    ('FENCE fields', 'case 0x0f: if (f3 == 0) return {true}; break;',
-     'case 0x0f: if (f3 == 0 && (instruction >> 15) == 0) return {true}; break;'),
+     'if (f7 == 0) return {reg_we, src_a::rs1, false, operations[f3]};',
+     'if (f7 <= 32) return {reg_we, src_a::rs1, false, operations[f3]};'),
+    ('FENCE fields', 'case 0x0f: if (f3 == 0) return {}; break;',
+     'case 0x0f: if (f3 == 0 && (instruction >> 15) == 0) return {}; break;'),
     ('halt retirement', 'state_.halted = true; state_.cause = p.halt_;',
      'edge.retired = true; state_.halted = true; state_.cause = p.halt_;'),
     ('first reset/hold cycle', 'if (!ctrl.reset_n || ctrl.boot_hold) return p;',

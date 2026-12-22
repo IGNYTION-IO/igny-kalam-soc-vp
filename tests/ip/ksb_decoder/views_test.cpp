@@ -10,7 +10,7 @@
 // peripherals, so each test sees exactly what the decoder forwards: the window offset (C1.2), one
 // slave per access (KSB-05), the slave's response, data, delay and typed status back unchanged
 // (C1.8), and the decoder's own MAP-02 and MAP-07 answers under K2 admission (C1.5').
-// Expected values are typed by hand from Spec v1.1 (section 3, MAP-01, MAP-02, MAP-07, KSB-04,
+// Expected values are typed by hand from Spec v1.2.1 (section 3, MAP-01, MAP-02, MAP-07, KSB-04,
 // KSB-05) and Kalam IP contract 3 (C1.2, C1.5', C1.6, C1.8, C2, C9).
 #include "../common/bus.hpp"
 #include "../common/check.hpp"

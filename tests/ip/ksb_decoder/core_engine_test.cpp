@@ -7,7 +7,7 @@
 // Description : KSB address decoder core with the shared edge engine.
 // =============================================================================
 // KSB address decoder: MAP-01 selection and the unmapped answer through the shared edge engine,
-// without SystemC. Expected values are typed by hand from Spec v1.1 (section 3, MAP-01, MAP-02,
+// without SystemC. Expected values are typed by hand from Spec v1.2.1 (section 3, MAP-01, MAP-02,
 // MAP-05, MAP-07, KSB-04, KSB-05) and Kalam IP contract 3 (C1.2, C1.5', C1.6, K2).
 //
 // Timeline used throughout: ctrl(0) asserts reset, so edge 1 is the reset edge.
@@ -31,7 +31,7 @@ constexpr ctrl_state RST{false, false, false};
 constexpr ctrl_state HOLD{true, true, false};
 constexpr std::uint64_t P = 10;
 
-// The default Kalam v1.1 instances: GPIO, counters, SPIM, SPIS, I2CM, I2CS, SIMCTL (section 3).
+// The default Kalam v1.2.1 instances: GPIO, counters, SPIM, SPIS, I2CM, I2CS, SIMCTL (section 3).
 const std::vector<unsigned> DEFAULT_SLOTS{0, 1, 2, 3, 4, 5, 15};
 
 struct observer final : engine_observer {

@@ -22,9 +22,10 @@ LT, and the kit's own VP on the same ELF, with the same views and the same RTL. 
 The programs are the kit's `isa_selftest`, `counters_rules`, `counters`, `blink`, `halt_ecall`,
 `halt_illegal` and `halt_misaligned`, built from the kit's `fw/` sources, and this repository's
 `blink` and `counters`, built from `fw/`. All are built with riscv-none-elf-gcc 14.2.0 into the
-scratch directory; no kit firmware enters the repository. The kit's other programs need parts the
-platform does not have yet (the SPI and I2C blocks, the board's GPIO stimulus, the two-chip board).
-The harness lists each with its reason as NOT RUN; none counts as a pass.
+scratch directory; no kit firmware enters the repository. The kit's other programs are not run.
+Most need parts the platform does not have yet (the SPI and I2C blocks, the two-chip board). `echo`
+needs the kit board's GPIO stimulus: the runner can drive the pins with `--press`, but this harness
+does not use it. The harness lists each program with its reason as NOT RUN; none counts as a pass.
 
 A run the kit ends in a CPU halt (CORE-09 to CORE-11) is compared by result, pc and instret. The
 runner reports it as `HALT cause=<cause> pc=0x<8 hex> instret=N` with exit status 6; the cause is
@@ -52,7 +53,7 @@ igny run tests/core_blocks/acceptance.py --root . --kit <kit>/Kalam_SoC_SystemC_
 `--presets ut` or `--presets lt` runs one level; `--only TEXT` runs the cases whose label contains
 TEXT (the planted-fault summary is then skipped; a TEXT that matches no case compares nothing and
 exits 2); `--max-cycles N` sets the budget of both VPs
-(default 20000, above the longest program's 8069 cycles; untimed runs slow down as they get longer).
+(default 20000, above the longest program's 8069 cycles).
 
 Every run must also report the row's level. The runner's result line ends with the preset it ran
 and each component's level (`preset=lt (loosely timed) … components: soc.cpu0=lt …`). Both the

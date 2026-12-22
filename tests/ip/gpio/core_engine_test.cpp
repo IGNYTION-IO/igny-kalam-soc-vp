@@ -7,7 +7,7 @@
 // Description : GPIO functional core with the shared edge engine.
 // =============================================================================
 // GPIO functional core and the shared edge engine, without SystemC.
-// Expected values are typed by hand from Spec v1.1 (section 7 GPIO table, GPIO-01, GPIO-02,
+// Expected values are typed by hand from Spec v1.2.1 (section 7 GPIO table, GPIO-01, GPIO-02,
 // TOP-03, RST-01, RST-03, section 3, MAP-03, MAP-06, KSB-04) and Kalam IP contract 3.
 #include "../common/check.hpp"
 

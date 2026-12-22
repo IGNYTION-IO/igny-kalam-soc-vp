@@ -63,17 +63,21 @@ public:
                                       "CPU ALU implementation", "model,rtl,shadow"});
         ip::describe_param(imm_gen_view_, {"sim", "VP", "ut,lt", "model-only",
                                           "CPU immediate generator implementation", "model,rtl,shadow"});
+        ip::describe_param(pc_unit_view_, {"sim", "VP", "ut,lt", "model-only",
+                                          "CPU program counter implementation", "model,rtl,shadow"});
         SC_THREAD(run);
     }
     // The composition owns the backends for the lifetime of this view.
     void bind_blocks(alu_adder_rtl* adder, br_cmp_rtl* comparator,
-                     alu_rtl* alu = nullptr, imm_gen_rtl* imm_gen = nullptr) {
+                     alu_rtl* alu = nullptr, imm_gen_rtl* imm_gen = nullptr,
+                     pc_unit_rtl* pc_unit = nullptr) {
         if (sc_core::sc_get_status() != sc_core::SC_ELABORATION)
             throw std::logic_error("CPU blocks must be bound before elaboration ends");
         adder_backend_ = adder;
         comparator_backend_ = comparator;
         alu_backend_ = alu;
         imm_gen_backend_ = imm_gen;
+        pc_unit_backend_ = pc_unit;
     }
     void run_cycles(std::uint64_t n) {
         if (sc_core::sc_is_running() || started_ || n == 0) throw std::logic_error("CPU budget must be positive and set before simulation");
@@ -85,6 +89,14 @@ public:
     }
     const run_result& result() const { return result_; }
     const architectural_state& state() const { return core_.state(); }
+    std::optional<std::uint32_t> rtl_halt_pc() const { return rtl_halt_pc_; }
+    void require_debugger_view() {
+        const auto& selected = pc_unit_view_.get_value();
+        if (selected != "model")
+            throw std::invalid_argument("debugger unavailable with " + std::string(pc_unit_view_.name()) +
+                                        "=" + selected);
+        debugger_admitted_ = true;
+    }
     // The owner executor supplies a pure, aligned IMEM reader and optional
     // EXIT code reader. It owns SystemC start/drain/settle and all methods
     // except request_halt_all(), whose lifetime it must also protect.
@@ -154,9 +166,13 @@ private:
     cci::cci_param<std::string> imm_gen_view_{"core.imm_gen.view", "model"};
     alu_rtl* alu_backend_ = nullptr;
     imm_gen_rtl* imm_gen_backend_ = nullptr;
+    cci::cci_param<std::string> pc_unit_view_{"core.pc_unit.view", "model"};
+    pc_unit_rtl* pc_unit_backend_ = nullptr;
+    std::optional<std::uint32_t> rtl_halt_pc_;
     run_result result_;
     std::uint64_t budget_ = 0;
     bool started_ = false;
+    bool debugger_admitted_ = false;
     std::ostream* trace_ = nullptr;
     static block_view select_block(const std::string& name, const std::string& value, bool available) {
         if (value == "model") return block_view::model;
@@ -167,6 +183,7 @@ private:
     }
     void end_of_elaboration() override {
         adapters::require_admitted_runtime();
+        if (debugger_admitted_) require_debugger_view();
         const std::string expected = kind_ == rung::ut ? "ut" : "lt";
         if (abstraction.get_value() != expected) throw std::invalid_argument("CPU abstraction must match constructed " + expected + " view");
         if (budget_ == 0) throw std::invalid_argument("CPU run budget is required");
@@ -184,6 +201,10 @@ private:
         core_.shadow_imm_gen_ = imm_gen == block_view::shadow;
         adder_view_.lock(); comparator_view_.lock();
         alu_view_.lock(); imm_gen_view_.lock();
+        const auto pc_unit = select_block(pc_unit_view_.name(), pc_unit_view_.get_value(), pc_unit_backend_);
+        if (pc_unit != block_view::model) core_.pc_unit_ = pc_unit_backend_;
+        core_.shadow_pc_unit_ = pc_unit == block_view::shadow;
+        pc_unit_view_.lock();
         abstraction.lock(); trace_tx.lock();
     }
     sc_core::sc_time edge_time(std::uint64_t edge) const {
@@ -261,7 +282,7 @@ private:
                     if (gate_) return gated_issue();
                     std::uint32_t instruction = 0;
                     if (ctrl.reset_n && !ctrl.boot_hold && !core_.state().halted)
-                        instruction = transport(true, core_.state().pc, 4, true, 0, cycle);
+                        instruction = transport(true, fetch_address(core_.state().pc), 4, true, 0, cycle);
                     return core_.prepare(instruction, ctrl);
                 }();
                 if (!prepared) break;
@@ -282,9 +303,11 @@ private:
                 ++result_.cycles;
                 result_.retired += edge.retired;
                 result_.eligible += edge.clock_eligible;
-                if (kind_ == rung::ut || result_.cycles % services_.quantum_cycles() == 0 ||
+                if (core_.pc_unit_ && planned.cause() != halt_reason::none) rtl_halt_pc_ = edge.pc_before;
+                if (edge.difference || kind_ == rung::ut || result_.cycles % services_.quantum_cycles() == 0 ||
                     services_.control_boundary(result_.cycles) || services_.commit_barrier(request) ||
                     result_.cycles == budget_ || services_.stop_requested()) synchronize();
+                if (edge.difference) edge.difference->report(cycle, edge.shadow_pc);
             }
             result_.stopped = services_.stop_requested();
             result_.done = true;

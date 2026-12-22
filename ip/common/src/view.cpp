@@ -432,6 +432,13 @@ void ut_view_base::advance_steps(std::uint64_t n) {
     step_ += n;
     ut_frame.publish_through(step_);
     engine_.advance_to(step_);
+    // Each retirement adds two control changes, and a lookup walks all that are kept: without
+    // this, a run of n instructions costs n * n. The engine never reads a cycle older than
+    // applied - 1. With every edge up to `applied` taken, its next edge reads cycle `applied`.
+    // An access or a pending operation belongs to cycle `applied` or a later one, and is judged
+    // by that cycle and the one before it.
+    const auto applied = engine_.applied();
+    if (applied > 0) ut_frame.forget_before(applied - 1);
 }
 
 void ut_view_base::after_access() { advance_steps(1); }

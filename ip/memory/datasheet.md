@@ -1,6 +1,6 @@
 # Memories (IMEM, DMEM) — datasheet
 
-**Kalam IP contract 3** · source: Kalam-SoC Specification, Spec v1.1 · rungs implemented: UT, LT
+**Kalam IP contract 3** · source: Kalam-SoC Specification, Spec v1.2.1 · rungs implemented: UT, LT
 (CX: not implemented; `abstraction = cx` is refused).
 
 **Specification IDs covered:** section 3 memory map, MAP-01, MAP-05, MAP-07, MEM-01 to MEM-04,

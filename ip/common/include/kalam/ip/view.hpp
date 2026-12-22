@@ -72,7 +72,7 @@ void describe_param(cci::cci_param<T>& p, const param_meta& m) {
 // The chip configuration this run was generated for (contract C6, agreement A7). The platform
 // supplies it from the generated artifacts; an IP never derives or invents it.
 struct config_identity {
-    std::string label;         // the generated label, e.g. "Kalam v1.1"
+    std::string label;         // the generated label, e.g. "Kalam v1.2.1"
     std::string config_sha256; // full SHA-256 of the canonical configuration, 64 lowercase hex
     bool variant = false;      // false only for the specification-default configuration
     bool well_formed() const;
@@ -223,6 +223,8 @@ public:
     void reset();                  // one reset edge, then released
     void set_boot_hold(bool held); // held: applied and still asserted after the call
     std::uint64_t step() const { return step_; }
+    // Control changes the view keeps. Bounded, whatever the length of the run.
+    std::size_t control_changes() const { return ut_frame.changes(); }
 
 protected:
     // n instructions retire (agreement A5): n steps whose control snapshot carries the retirement

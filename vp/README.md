@@ -62,7 +62,7 @@ echo $?
 | 1 | `FAIL exit=N` | The firmware wrote `EXIT` with another value, N. |
 | 2 | `REFUSED …` | Nothing ran: a bad argument, an unknown preset, an ELF that cannot run on this chip, or a configuration the platform does not admit. |
 | 3 | `BUDGET …` | `--max-cycles` ran out before `EXIT`. |
-| 4 | `ERROR …` | The simulator could not be found or built, the model stopped with an error, for example an undefined peripheral access (MAP-03), or the chip did not use the views asked for. Also a debugger's `kill`, and a non-interactive run cancelled with Ctrl-C. |
+| 4 | `ERROR …` | The simulator could not be found or built, the model stopped with an error, for example an undefined peripheral access (MAP-03) or any access to the SPI and I2C blocks (see [Limits](#limits)), or the chip did not use the views asked for. Also a debugger's `kill`, and a non-interactive run cancelled with Ctrl-C. |
 | 5 | `SHADOW …` | A block in `shadow` view gave a different output from its model. The line names the block and port, both values, the cycle and the pc. |
 | 6 | `HALT cause=… pc=0x… instret=N` | The CPU halted before `EXIT` (CORE-09 to CORE-11). The cause is `ecall`, `ebreak`, `illegal` (an illegal instruction), `misaligned_load`, `misaligned_store` or `misaligned_target` (a jump or branch to an address that is not a multiple of 4). The pc is the halting instruction's, which does not retire: `instret` counts the instructions before it. |
 | 7 | `STOPPED by the user at cycle N` | A user pressed `q` or Ctrl-C during an interactive run. |
@@ -171,8 +171,9 @@ The firmware built by `fw/Makefile` meets all of these.
 ## Limits
 
 - Only the Spec v1.2.1 default chip (1 KB IMEM, 256 B DMEM) and the `ut` and `lt` presets run.
+- The SPI and I2C blocks are not in the chip yet. Firmware that reads or writes one of their
+  registers stops the run with `ERROR … code=IP_NOT_IMPLEMENTED` and exit code 4.
 - One debugger at a time, on `127.0.0.1` only. With `--gdb` the run always waits for a debugger
   before the first instruction.
-- Untimed runs slow down as they get longer; use `lt` for programs that run many cycles.
 - The runner does not yet take a settings file or other `--set` settings than the views, and
   does not print the full configuration or each component's known deviations.

@@ -7,7 +7,7 @@
 // Description : RTL bus initiator fixture for the KSB pin adapter tests.
 // =============================================================================
 // Private rising-edge initiator with a pure instruction-fetch/decode chain.
-// KSB pins follow Spec v1.1 section 5; the fetch/test ports are fixture-only.
+// KSB pins follow Spec v1.2.1 section 5; the fetch/test ports are fixture-only.
 module bus_master (
     input logic clk,
     input logic rst_n,

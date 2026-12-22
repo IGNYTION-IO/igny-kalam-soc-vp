@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "wrapper": "bus_master_wrapper",
-  "provenance": "Private test initiator in tests/rtl/pins/bus_master.sv; KSB pins from Spec v1.1 section 5; other ports are fixture-only",
+  "provenance": "Private test initiator in tests/rtl/pins/bus_master.sv; KSB pins from Spec v1.2.1 section 5; other ports are fixture-only",
   "clock": "clk",
   "ports": [
     {"name": "clk", "direction": "in", "width": 1},

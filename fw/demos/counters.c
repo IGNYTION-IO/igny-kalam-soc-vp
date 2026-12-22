@@ -7,7 +7,7 @@
 // Description : Read the 64-bit CYCLE and INSTRET counters safely and print them.
 // =============================================================================
 /* counters: read the 64-bit CYCLE and INSTRET counters safely and print them.
- * Checks: CNT-01, CNT-02, CNT-03. Spec v1.1; SWIG v1.1 sections 5 and 8.
+ * Checks: CNT-01, CNT-02, CNT-03. Spec v1.2.1; SWIG v1.2 sections 5 and 8.
  *
  * Each 64-bit read takes _LO first: that read latches the high half, so the _HI read that
  * follows belongs to the same moment (CNT-03, CNT-06).

@@ -6,7 +6,7 @@
 # Created     : 2026-11-26
 # Description : Firmware build with the managed RISC-V GCC.
 # =============================================================================
-# Kalam-SoC firmware build. Spec v1.1; SWIG v1.1 sections 2 and 3.
+# Kalam-SoC firmware build. Spec v1.2.1; SWIG v1.2 sections 2 and 3.
 #
 #   make -C fw                     build every demo into fw/build/
 #   make -C fw BUILD=/tmp/fw       build somewhere else
@@ -45,7 +45,7 @@ DEMOS ?= blink counters toggle button_counter registers week1_arith
 STACK_RESERVE ?= 64
 
 ARCH := -march=rv32i -mabi=ilp32
-# SWIG v1.1 section 2 flags, plus:
+# SWIG v1.2 section 2 flags, plus:
 #   -fno-tree-switch-conversion  a switch that only picks values otherwise becomes a lookup table
 #                                in constant data, which -fno-jump-tables does not prevent;
 #   warnings.

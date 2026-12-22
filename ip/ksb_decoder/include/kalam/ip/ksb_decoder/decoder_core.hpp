@@ -6,7 +6,7 @@
 // Created     : 2026-11-26
 // Description : KSB address decoder functional core: selection and unmapped answers.
 // =============================================================================
-// B10, the KSB address decoder: Spec v1.1 section 3 (memory map), MAP-01, MAP-02, MAP-07, KSB-05,
+// B10, the KSB address decoder: Spec v1.2.1 section 3 (memory map), MAP-01, MAP-02, MAP-07, KSB-05,
 // and Kalam IP contract 3 (C1.2, C1.5', C1.8). Plain C++: no time, no SystemC, no TLM.
 #pragma once
 #include <kalam/ip/engine.hpp>

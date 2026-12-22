@@ -6,7 +6,7 @@
 // Created     : 2026-11-14
 // Description : GPIO functional core.
 // =============================================================================
-// GPIO functional core. Spec v1.1 section 7 (GPIO), GPIO-01, GPIO-02, TOP-03, RST-01, section 3.
+// GPIO functional core. Spec v1.2.1 section 7 (GPIO), GPIO-01, GPIO-02, TOP-03, RST-01, section 3.
 // One implementation shared by the UT and LT views; it knows no time, CPU, address or neighbour.
 #pragma once
 #include <kalam/ip/engine.hpp>

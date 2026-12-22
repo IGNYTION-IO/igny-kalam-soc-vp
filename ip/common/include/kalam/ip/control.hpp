@@ -7,7 +7,7 @@
 // Description : Synchronised chip controls as one edge-indexed frame.
 // =============================================================================
 // Synchronised chip controls as one edge-indexed frame shared by every observer.
-// Spec v1.1 RST-01 (one chip-level reset synchroniser), RST-02 (boot_hold synchroniser).
+// Spec v1.2.1 RST-01 (one chip-level reset synchroniser), RST-02 (boot_hold synchroniser).
 #pragma once
 #include <cstdint>
 #include <limits>
@@ -53,6 +53,8 @@ class scripted_control final : public control_frame {
     mutable bool any_read_ = false;
 
     std::size_t index_for(std::uint64_t cycle) const {
+        if (cycle < changes_.front().first)
+            throw std::logic_error("control snapshot no longer kept");
         std::size_t i = 0;
         for (std::size_t j = 0; j < changes_.size() && changes_[j].first <= cycle; ++j) i = j;
         return i;
@@ -75,6 +77,14 @@ public:
         horizon_ = cycle;
     }
     std::uint64_t horizon() const { return horizon_; }
+    // Drops the changes that only cycles before `cycle` can see, for an owner that no longer
+    // reads them. Every later cycle reads as before; reading a dropped one is refused.
+    void forget_before(std::uint64_t cycle) {
+        const auto kept = static_cast<std::ptrdiff_t>(index_for(cycle));
+        changes_.erase(changes_.begin(), changes_.begin() + kept);
+    }
+    // Changes kept. A lookup walks them from the oldest, so this bounds its work.
+    std::size_t changes() const { return changes_.size(); }
 
     bool published(std::uint64_t cycle) const override { return cycle <= horizon_; }
     ctrl_state at(std::uint64_t cycle) const override {

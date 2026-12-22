@@ -7,7 +7,7 @@
 // Description : Memory functional cores with the shared edge engine.
 // =============================================================================
 // Memory functional cores and the shared edge engine, without SystemC.
-// Expected values are typed by hand from Spec v1.1 (section 3, MAP-01, MAP-05, MEM-01, MEM-03,
+// Expected values are typed by hand from Spec v1.2.1 (section 3, MAP-01, MAP-05, MEM-01, MEM-03,
 // MEM-04, KSB-01, KSB-02, RST-02) and Kalam IP contract 3 (C1.4, C1.6, K2, R6, R8 c, f and g).
 //
 // Timeline used throughout: ctrl(0) asserts reset, so edge 1 is the reset edge; a value read in

@@ -56,7 +56,8 @@ public:
     void stage_imem(std::vector<image_word>);
     // Backends are optional and caller-owned. Bind before the first advance.
     void bind_blocks(cpu::alu_adder_rtl* adder, cpu::br_cmp_rtl* comparator,
-                     cpu::alu_rtl* alu = nullptr, cpu::imm_gen_rtl* imm_gen = nullptr);
+                     cpu::alu_rtl* alu = nullptr, cpu::imm_gen_rtl* imm_gen = nullptr,
+                     cpu::pc_unit_rtl* pc_unit = nullptr);
     // Acquiring the target opts into resumable debugger halts for this session.
     riscv::debug::target& target();
     // Advance through at most one gate release. Emit a newly settled stop

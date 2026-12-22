@@ -7,7 +7,7 @@
 // Description : Simulation control functional core with the shared edge engine.
 // =============================================================================
 // Simulation control functional core and the shared edge engine, without SystemC.
-// Expected values are typed by hand from Spec v1.1 (section 7 simulation control table, SIM-01,
+// Expected values are typed by hand from Spec v1.2.1 (section 7 simulation control table, SIM-01,
 // CORE-13, section 3, MAP-03, MAP-06, KSB-04, RST-02) and Kalam IP contract 3 (K2, R4).
 #include "../common/check.hpp"
 

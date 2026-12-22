@@ -6,7 +6,7 @@
 // Created     : 2026-11-27
 // Description : Simulation control functional core: PUTC and EXIT.
 // =============================================================================
-// Simulation control functional core. Spec v1.1: simulation control register table (section 7),
+// Simulation control functional core. Spec v1.2.1: simulation control register table (section 7),
 // SIM-01, CORE-13 and the section 3 access rules.
 #include <kalam/ip/simctl/simctl_core.hpp>
 #include <kalam/regs/generated/ids.hpp>

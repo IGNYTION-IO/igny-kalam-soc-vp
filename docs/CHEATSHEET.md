@@ -61,10 +61,11 @@ PY="$HOME/Crucible/packages/igny_foundation_pkg_ubuntu_3.12.10.0/Python/bin/pyth
 
 ## Swap a core block
 
-DKSF's kit gives reference RTL for three core blocks: `imm_gen` (B4), `alu` (B6) and `br_cmp`
-(B7). The ALU's adder can also be swapped on its own, as `alu_adder`. Each block runs as `model`
-(the C++ model, the default), `rtl` or `shadow` (RTL and model side by side; the run stops at the
-first difference).
+Three core blocks can be swapped in the chip: `imm_gen` (B4), `alu` (B6) and `br_cmp` (B7). The
+ALU's adder can also be swapped on its own, as `alu_adder`. Each block runs as `model` (the C++
+model, the default), `rtl` or `shadow` (RTL and model side by side; the run stops at the first
+difference). The RTL of `decoder`, `lsu`, `pc_unit` and `regfile` in `rtl/core/` is tested on its own
+and is not in the chip yet.
 
 **DKSF's reference RTL.** It is already built in; only the run changes:
 

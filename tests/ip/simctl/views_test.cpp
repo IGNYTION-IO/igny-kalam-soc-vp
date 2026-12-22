@@ -9,7 +9,7 @@
 // Simulation control UT and LT views over TLM: PUTC and EXIT reach the host ports at the edge of
 // their store, with no later access (drain); EXIT is present once the platform settles that edge
 // (the closing edge), in either process order; a store cancelled by reset reports nothing; an
-// unbound exit port is refused. Expected values are typed by hand from Spec v1.1 (section 7
+// unbound exit port is refused. Expected values are typed by hand from Spec v1.2.1 (section 7
 // simulation control table, SIM-01, CORE-13, section 3, MAP-03, KSB-04) and Kalam IP contract 3
 // (C1.6, C8, C9, E6, K2, R4).
 #include "../common/bus.hpp"

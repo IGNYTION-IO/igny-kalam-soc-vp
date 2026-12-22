@@ -6,7 +6,7 @@
 // Created     : 2026-11-14
 // Description : GPIO functional core.
 // =============================================================================
-// GPIO functional core. Spec v1.1: GPIO register table (section 7), GPIO-01, GPIO-02, TOP-03,
+// GPIO functional core. Spec v1.2.1: GPIO register table (section 7), GPIO-01, GPIO-02, TOP-03,
 // RST-01, RST-03 and the section 3 access rules.
 #include <kalam/ip/gpio/gpio_core.hpp>
 #include <kalam/regs/generated/ids.hpp>

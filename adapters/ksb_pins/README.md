@@ -2,7 +2,7 @@
 
 `kalam_ksb_pins` is a C++17 interface target. It connects a rising-edge RTL
 initiator to one SystemC UT or LT target, using the shared SystemC 3.0.2 kernel.
-The signal names and widths come from Spec v1.1 §5, with the clock, already
+The signal names and widths come from Spec v1.2.1 §5, with the clock, already
 synchronised reset/hold and halt observation from §§2 and 10. The platform
 owns synchronisers, global address decode and one-hot selection. This adapter
 uses target-local byte addresses and creates no clock or register behavior.

@@ -34,6 +34,14 @@ struct architectural_state {
     halt_reason cause = halt_reason::none;
 };
 
+constexpr std::uint32_t fetch_address(std::uint32_t pc) { return pc & ~std::uint32_t{3}; }
+
+struct shadow_difference {
+    const char* port;
+    std::uint32_t rtl, model;
+    void report(std::uint64_t cycle, std::uint32_t pc) const;
+};
+
 class view;
 class iss;
 class issue {
@@ -47,11 +55,8 @@ class issue {
     bool idle_ = true, load_signed_ = false;
     memory_request memory_{};
     halt_reason halt_ = halt_reason::none;
-    struct difference {
-        const char* port;
-        std::uint32_t rtl, model;
-    };
-    std::optional<difference> difference_;
+    pc_unit_rtl::inputs pc_inputs_{};
+    std::optional<shadow_difference> difference_;
     void check_shadow(std::uint64_t cycle) const;
 public:
     const memory_request& memory() const { return memory_; }
@@ -75,6 +80,8 @@ struct edge_result {
     unsigned rd = 0;
     std::uint32_t value = 0, pc_before = 0, pc_after = 0;
     halt_reason cause = halt_reason::none;
+    std::optional<shadow_difference> difference;
+    std::uint32_t shadow_pc = 0;
 };
 
 class iss {
@@ -85,6 +92,9 @@ class iss {
     br_cmp_rtl* comparator_ = nullptr;
     alu_rtl* alu_ = nullptr;
     imm_gen_rtl* imm_gen_ = nullptr;
+    pc_unit_rtl* pc_unit_ = nullptr;
+    std::uint32_t model_pc_ = 0;
+    bool shadow_pc_unit_ = false;
     bool shadow_adder_ = false, shadow_comparator_ = false;
     bool shadow_alu_ = false, shadow_imm_gen_ = false;
     void validate(const issue&) const;

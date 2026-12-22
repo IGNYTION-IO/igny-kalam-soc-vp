@@ -9,7 +9,7 @@
 // Memory UT and LT views over TLM: DMEM byte lanes and the closing-edge store with and without
 // temporal decoupling, the boot backdoor through debug transport, the IMEM fetch port (aliasing,
 // read-only, needing the frame only through c - 1), size refusals and statistics.
-// Expected values are typed by hand from Spec v1.1 (MAP-05, MEM-01..MEM-04, KSB-01, KSB-02) and
+// Expected values are typed by hand from Spec v1.2.1 (MAP-05, MEM-01..MEM-04, KSB-01, KSB-02) and
 // Kalam IP contract 3 (C1.4, C1.6, R6, R8 g).
 #include "../common/bus.hpp"
 #include "../common/check.hpp"

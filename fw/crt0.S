@@ -8,8 +8,8 @@
 // =============================================================================
 /* Kalam-SoC startup code.
  *
- * Spec v1.1 MAP-04 (first fetch at 0x0000_0000), MEM-04 (data memory resets to zero, so .bss
- * needs no clearing loop) and SIM-01 (EXIT); SWIG v1.1 section 3.
+ * Spec v1.2.1 MAP-04 (first fetch at 0x0000_0000), MEM-04 (data memory resets to zero, so .bss
+ * needs no clearing loop) and SIM-01 (EXIT); SWIG v1.2 section 3.
  *
  * main's return value goes to EXIT: 0 is a pass, any other value a fail code. On silicon EXIT
  * reads 0 and ignores writes, so the core then parks in the loop below.

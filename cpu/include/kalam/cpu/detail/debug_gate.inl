@@ -220,7 +220,7 @@ inline void view::form_preview(gate_state& g, control ctrl) {
         g.pending->pc == state.pc) return;
     const bool fetch = ctrl.reset_n && !ctrl.boot_hold && !state.halted;
     std::optional<std::uint32_t> instruction;
-    if (fetch) instruction = g.read(state.pc);
+    if (fetch) instruction = g.read(fetch_address(state.pc));
     const bool unreadable = fetch && !instruction;
     g.pending = preview{g.token.epoch, g.issue_revision, result_.cycles, ctrl, state.pc,
                         fetch, unreadable, unreadable ? issue{} : core_.prepare(instruction.value_or(0), ctrl)};
@@ -323,7 +323,7 @@ inline std::optional<issue> view::gated_issue() {
         }
         // The preview has no bus/accounting effects. Admit the real fetch once
         // to preserve the CPU and target traces/statistics, then use its issue.
-        const auto word = transport(true, admitted.pc, 4, true, 0, admitted.cycle);
+        const auto word = transport(true, fetch_address(admitted.pc), 4, true, 0, admitted.cycle);
         if (word != admitted.planned.instruction())
             throw std::logic_error("KALAM_DEBUG_FETCH_CHANGED: IMEM changed after preview");
     }

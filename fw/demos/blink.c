@@ -7,7 +7,7 @@
 // Description : Toggle GPIO0, with a delay timed by the cycle counter.
 // =============================================================================
 /* blink: toggle GPIO0 BLINKS times, with a delay timed by the cycle counter.
- * Checks: GPIO-01, CNT-01. Spec v1.1; SWIG v1.1 section 5.
+ * Checks: GPIO-01, CNT-01. Spec v1.2.1; SWIG v1.2 section 5.
  * main returns 0, which crt0 writes to EXIT (SIM-01): the run passes when it ends.
  * The counter delay uses unsigned wrap-around, so it is correct across a low-half overflow.
  */

@@ -19,6 +19,7 @@
 
 #include <cci/utils/broker.h>
 
+#include <algorithm>
 #include <memory>
 #include <sstream>
 
@@ -231,6 +232,28 @@ struct ut_seven final : ut_bench {
     }
 };
 
+// UT, one retirement at a time, as the platform reports them.
+struct ut_long final : ut_bench {
+    static constexpr std::uint64_t n = 2000;
+    std::size_t most_after_n = 0, most_after_2n = 0;
+    std::uint32_t instret = 0;
+    explicit ut_long(sc_module_name name) : ut_bench(name) { SC_THREAD(script); }
+    void script() {
+        cnt0->reset();
+        most_after_n = most(n);
+        most_after_2n = std::max(most_after_n, most(n));
+        instret = rd(INSTRET_LO).data;
+    }
+    std::size_t most(std::uint64_t steps) {
+        std::size_t m = 0;
+        for (std::uint64_t i = 0; i < steps; ++i) {
+            cnt0->retired(1);
+            m = std::max(m, cnt0->control_changes());
+        }
+        return m;
+    }
+};
+
 } // namespace
 
 int sc_main(int argc, char** argv) {
@@ -251,6 +274,7 @@ int sc_main(int argc, char** argv) {
     ut_misuse utm("utm");
     lt_seven l7("l7");
     ut_seven u7("u7");
+    ut_long ul("ul");
     lt_bench lt_bad("lt_bad", make_frame({{1, RUN}}));
     ut_bench ut_bad("ut_bad");
     sc_start(at_edge(200));
@@ -341,6 +365,27 @@ int sc_main(int argc, char** argv) {
         CHECK(has(s, "\"register_reads\":{\"CYCLE_LO\":1,\"CYCLE_HI\":1,\"INSTRET_LO\":1,"
                      "\"INSTRET_HI\":1}"));
         CHECK(has(stats_of(*utc.cnt0), "\"rung\":\"ut\""));
+    });
+    add_case("UT: the control changes kept do not grow with the run", [&] {
+        CHECK_EQ(ul.instret, static_cast<std::uint32_t>(2 * ut_long::n));
+        CHECK(ul.most_after_n <= 4u); // every lookup walks this list
+        CHECK_EQ(ul.most_after_2n, ul.most_after_n);
+        CHECK(!ul.faults.first());
+    });
+    add_case("A control frame that forgets old changes answers as before", [&] {
+        auto whole = make_frame({{1, RUN}, {5, RET}, {6, RUN}, {9, RET}, {10, RUN}});
+        auto kept = whole;
+        for (std::uint64_t from = 0; from <= 12; ++from) {
+            kept.forget_before(from);
+            for (std::uint64_t c = from; c <= 14; ++c) {
+                CHECK(kept.at(c) == whole.at(c));
+                CHECK_EQ(kept.constant_through(c), whole.constant_through(c));
+            }
+        }
+        CHECK_EQ(kept.changes(), std::size_t{1});
+        bool refused = false;
+        try { kept.at(3); } catch (const std::logic_error&) { refused = true; }
+        CHECK(refused);
     });
     add_case("CCI presets were all consumed", [&] {
         CHECK(broker.get_unconsumed_preset_values().empty());

@@ -8,7 +8,10 @@
 # Description : Configure the root build with CMake-only child fixtures.
 # =============================================================================
 """Configure the real root build with explicit CMake-only child fixtures."""
+import json
+import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -37,11 +40,15 @@ class BuildHookTests(unittest.TestCase):
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, destination)
 
-    def configure(self, *, failure=None):
+    def configure(self, *arguments, failure=None, variables=None):
         command = [str(CMAKE), '-S', str(self.source), '-B', str(self.build), '-G', 'Unix Makefiles',
                    f'-DCMAKE_MAKE_PROGRAM={MAKE}', '-DCMAKE_CXX_COMPILER=/usr/bin/g++',
-                   f'-DKALAM_PYTHON={PYTHON}']
-        result = subprocess.run(command, text=True, capture_output=True, timeout=30)
+                   f'-DKALAM_PYTHON={PYTHON}', *arguments]
+        # The caller's shell must not choose the build type or the flags.
+        environment = {key: value for key, value in os.environ.items()
+                       if key not in ('CMAKE_BUILD_TYPE', 'CXXFLAGS')}
+        result = subprocess.run(command, text=True, capture_output=True, timeout=30,
+                                env={**environment, **(variables or {})})
         output = result.stdout + result.stderr
         if failure:
             self.assertNotEqual(result.returncode, 0, output)
@@ -133,6 +140,63 @@ file(APPEND "${CMAKE_BINARY_DIR}/hook-visits.txt" "module\\n")
     def test_present_broken_module_is_not_silently_skipped(self):
         self.module(broken=True)
         self.configure(failure='KALAM_HOOK_BROKEN_MODULE')
+
+    def compile_flags(self):
+        """The arguments of every compiler command that this build would run."""
+        commands = json.loads((self.build / 'compile_commands.json').read_text())
+        self.assertTrue(commands)
+        return [shlex.split(entry['command']) for entry in commands]
+
+    def optimisation(self):
+        """The level in effect, the same for every file: the last -O that the compiler sees."""
+        levels = {([None] + [f for f in flags if f.startswith('-O')])[-1]
+                  for flags in self.compile_flags()}
+        self.assertEqual(len(levels), 1, levels)
+        return levels.pop()
+
+    def assert_default_build(self):
+        self.assertEqual(self.optimisation(), '-O1')
+        for flags in self.compile_flags():
+            self.assertNotIn('-DNDEBUG', flags)
+
+    def test_without_a_build_type_the_build_is_optimised_and_keeps_assertions(self):
+        self.configure()
+        self.assert_default_build()
+
+    def test_a_build_folder_with_an_empty_build_type_is_optimised_at_the_next_configure(self):
+        root = self.source / 'CMakeLists.txt'
+        current = root.read_text()
+        # A root as it was before the default existed: everything between project() and the SDK check goes.
+        start, end = current.index('project(KalamSoC'), current.index('include(cmake/KalamSystemC.cmake)')
+        root.write_text(current[:start] + 'project(KalamSoC LANGUAGES CXX)\n' + current[end:])
+        self.configure()
+        self.assertIsNone(self.optimisation())
+        self.assertIn('CMAKE_BUILD_TYPE:STRING=\n', (self.build / 'CMakeCache.txt').read_text())
+        root.write_text(current)
+        self.configure()
+        self.assert_default_build()
+        self.configure()
+        self.assertEqual([flags.count('-O1') for flags in self.compile_flags()],
+                         [1] * len(self.compile_flags()))
+
+    def test_a_build_type_that_the_user_gives_wins(self):
+        self.configure('-DCMAKE_BUILD_TYPE=Debug')
+        self.assertIsNone(self.optimisation())
+        for flags in self.compile_flags():
+            self.assertIn('-g', flags)
+        # It stays in the folder's cache, so a later plain configure keeps it.
+        self.configure()
+        self.assertIsNone(self.optimisation())
+        self.configure('-DCMAKE_BUILD_TYPE=Release')
+        self.assertEqual(self.optimisation(), '-O3')
+
+    def test_a_build_type_from_the_environment_wins(self):
+        self.configure(variables={'CMAKE_BUILD_TYPE': 'Debug'})
+        self.assertIsNone(self.optimisation())
+
+    def test_the_users_own_flags_win(self):
+        self.configure('-DCMAKE_CXX_FLAGS=-O0')
+        self.assertEqual(self.optimisation(), '-O0')
 
 
 if __name__ == '__main__':

@@ -6,7 +6,7 @@
 // Created     : 2026-11-27
 // Description : Simulation control functional core: PUTC and EXIT.
 // =============================================================================
-// Simulation control functional core. Spec v1.1 section 7 (simulation control), SIM-01, CORE-13,
+// Simulation control functional core. Spec v1.2.1 section 7 (simulation control), SIM-01, CORE-13,
 // section 3 access rules. One implementation shared by the UT and LT views; it knows no time, CPU,
 // address or neighbour, and it never ends the run: it reports what a committed store asks for.
 #pragma once

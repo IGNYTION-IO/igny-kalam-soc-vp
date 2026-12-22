@@ -7,6 +7,7 @@
 // Description : Owner-driven debug session tests with the real platform.
 // =============================================================================
 #include <kalam/platform/debug_session.hpp>
+#include <kalam/platform/decoded_platform.hpp>
 #include <cci/utils/broker.h>
 #include <fstream>
 #include <functional>
@@ -407,10 +408,397 @@ void datapath(kalam::cpu::rung rung, const std::string& mode) {
     }
 }
 
+struct test_pc_unit final : kalam::cpu::pc_unit_rtl {
+    state current{0xdeadbeef, true};
+    unsigned edges = 0, decisions = 0;
+    std::string fault;
+    std::vector<inputs> observed;
+    std::optional<inputs> prepared_pins;
+    std::function<void(bool)> check_hold;
+    std::function<void(unsigned)> on_edge;
+    decision decide(const inputs& pins) override {
+        ++decisions;
+        observed.push_back(pins);
+        prepared_pins = pins;
+        if (pins.ctrl == 0x2400000 && pins.imm == 1 && current.pc == 0)
+            check(pins.alu_res == 1, "unused ALU result must reach the PC block");
+        const bool redirect = (pins.ctrl & 12) || ((pins.ctrl & 128) && pins.br_taken);
+        std::uint32_t target = current.pc + 4;
+        if (pins.ctrl & 4) target = pins.alu_res & ~1u;
+        else if (redirect) target = current.pc + pins.imm;
+        return {current.pc + ((fault == "pc4" || fault == "link") ? 8u : 4u),
+                (fault == "misaligned" || fault == "pc4") || (fault != "no_misaligned" && redirect && bool(target & 3))};
+    }
+    state now() const override { return current; }
+    state edge(bool held, bool halt, const inputs& pins) override {
+        if (check_hold) check_hold(held);
+        if (held || !prepared_pins) {
+            check(!halt && pins.ctrl == 0 && !pins.br_taken && pins.imm == 0 && pins.alu_res == 0,
+                  "held and idle PC pins must be zero, including halt");
+        } else {
+            const auto& expected = *prepared_pins;
+            check(pins.ctrl == expected.ctrl && pins.br_taken == expected.br_taken &&
+                  pins.imm == expected.imm && pins.alu_res == expected.alu_res,
+                  "each PC edge must receive the complete decision pins");
+        }
+        prepared_pins.reset();
+        ++edges;
+        if (on_edge) on_edge(edges);
+        if (held) {
+            if (fault != "reset" && fault != "both" && !(fault == "hold" && edges > 7)) current.pc = 0;
+            if (fault != "halt_reset" && fault != "both" && !(fault == "rearm" && edges > 7)) current.halted = false;
+        } else if (!current.halted) {
+            if (halt) {
+                if (fault != "halted") current.halted = true;
+                if (fault == "halt_pc") current.pc += 4;
+            } else {
+                if (pins.ctrl & 4) current.pc = fault == "jalr_bit" ? pins.alu_res : pins.alu_res & ~1u;
+                else if ((pins.ctrl & 8) || ((pins.ctrl & 128) && pins.br_taken && fault != "branch"))
+                    current.pc += pins.imm;
+                else current.pc += 4;
+                if (fault == "closing" || (fault == "budget" && edges == 6) ||
+                    (fault == "exit" && (pins.ctrl & (1u << 11)))) current.pc += 4;
+                if (fault == "raw_pc") current.pc = 0x10000005;
+                if (fault == "unconditional_branch" && pins.br_taken) current.pc += pins.imm;
+            }
+        }
+        return current;
+    }
+};
+
+void pc_authority(kalam::cpu::rung rung, const std::string& which) {
+    auto broker = cci::cci_get_global_broker(cci::cci_originator("PC authority"));
+    const bool order = which == "order";
+    broker.set_preset_cci_value("soc.cpu0.core.pc_unit.view", cci::cci_value(std::string(order ? "shadow" : "rtl")));
+    test_pc_unit pc;
+    if (which == "pc4") pc.fault = "link";
+    if (which == "misaligned" || which == "halted" || which == "halt_pc") pc.fault = which;
+    if (which == "auipc") pc.fault = "raw_pc";
+    if (order) pc.fault = "both";
+    std::ostringstream output;
+    auto session = P::debug_session::make({rung, 12, false, {}}, output);
+    session->bind_blocks(nullptr, nullptr, nullptr, nullptr, &pc);
+    auto* soc = dynamic_cast<kalam::platform::decoded_platform*>(sc_core::sc_find_object("soc"));
+    check(soc != nullptr, "PC authority composition");
+    if (which == "target") {
+        for (unsigned i = 0; i < 3; ++i) refused([&] { (void)session->target(); });
+    }
+    if (which == "pc4") session->stage_imem({{0, 0x004000ef}, {4, 0x00100073}});
+    else if (which == "auipc") session->stage_imem({{0, 0x00100093}, {4, 0x00000117}});
+    else session->stage_imem({{0, 0x00100093}, {4, 0x00100073}});
+    stops sink;
+    for (unsigned i = 0; i < 16 && session->report().phase != session_phase::finished; ++i)
+        session->advance(sink);
+    const auto result = session->report();
+    check(result.phase == session_phase::finished && result.cpu, "PC authority settles");
+    check(broker.get_param_handle("soc.cpu0.core.pc_unit.view").is_locked(), "PC view must be locked");
+    if (order) {
+        check(result.detail.find("SHADOW_MISMATCH pc_unit.pc_o") == 0,
+              "closing PC mismatch must precede halted mismatch");
+    } else if (which == "auipc") {
+        check(result.completion == session_completion::budget && result.cpu->registers &&
+              result.cpu->registers->x[2] == 0x10000005, "AUIPC must consume the RTL PC");
+    } else {
+        check(result.completion == session_completion::halted && result.halt && result.stop && result.stop->terminal,
+              "RTL authority must end with terminal architectural halt");
+        const auto expected_cause = which == "misaligned" ? kalam::cpu::halt_reason::misaligned_target :
+                                                                  kalam::cpu::halt_reason::ebreak;
+        check(result.halt->cause == expected_cause && result.halt->pc == (which == "misaligned" ? 0u : 4u),
+              "RTL misalignment and instruction halt PC must be authoritative");
+        if (which == "pc4")
+            check(result.cpu->registers->x[1] == 8, "JAL link must consume the RTL PC+4");
+        if (which == "halt_pc")
+            check(result.cpu->registers->pc == 8, "halt snapshot must retain settled RTL PC");
+    }
+    std::cout << "PC_AUTHORITY_PASS " << which << '\n';
+}
+
+void pc_session(kalam::cpu::rung rung, const std::string& mode, const std::string& fault) {
+    auto broker = cci::cci_get_global_broker(cci::cci_originator("pc session"));
+    broker.set_preset_cci_value("soc.cpu0.core.pc_unit.view", cci::cci_value(mode));
+    test_adder adder;
+    test_comparator comparator;
+    datapath_alu alu;
+    datapath_immediates immediates;
+    immediates.fixture = {{0x00100093, 0, 1}, {0x00100073, 0, 1}};
+    if (fault == "none") {
+        for (const auto* block : {"alu_adder", "br_cmp", "alu", "imm_gen"})
+            broker.set_preset_cci_value(std::string("soc.cpu0.core.") + block + ".view", cci::cci_value(mode));
+    }
+    test_pc_unit pc;
+    pc.fault = fault == "stop" ? "closing" : fault;
+    std::ostringstream output;
+    auto session = P::debug_session::make({rung, fault == "budget" ? 6u : 8u, false, {}}, output);
+    session->bind_blocks(&adder, &comparator, &alu, &immediates, fault == "missing" ? nullptr : &pc);
+    if (fault == "stop") {
+        auto* soc = dynamic_cast<kalam::platform::decoded_platform*>(sc_core::sc_find_object("soc"));
+        check(soc != nullptr, "session composition must exist");
+        pc.on_edge = [soc](unsigned edges) { if (edges == 6) soc->domain.request_stop(0); };
+    }
+    const bool terminal = fault == "exit" || fault == "fail" || fault == "budget";
+    if (terminal) {
+        session->stage_imem({{0, 0x200010b7}, {4, fault == "fail" ? 0xf010a223u : 0xf000a223u}});
+        pc.fault = fault == "budget" ? "budget" : "exit";
+    } else if (fault == "access") session->stage_imem({{0, 0x200002b7}, {4, 0x3002a303}});
+    else if (fault == "branch") session->stage_imem({{0, 0x00000463}});
+    else if (fault == "jalr_bit") session->stage_imem({{0, 0x00900067}});
+    else if (fault == "no_misaligned") session->stage_imem({{0, 0x0020006f}});
+    else session->stage_imem({{0, 0x00100093}, {4, 0x00100073}});
+    stops sink;
+    P::debug_session_report result;
+    for (unsigned i = 0; i < 12; ++i) {
+        session->advance(sink);
+        result = session->report();
+        if (result.phase == session_phase::finished) break;
+    }
+    if (fault == "missing") {
+        check(result.phase == session_phase::finished && result.completion == session_completion::failed &&
+              result.detail.find("CPU block view requires RTL") != std::string::npos && pc.edges == 0,
+              "missing PC backend must fail at elaboration");
+        return;
+    }
+    check(result.phase == session_phase::finished && result.cpu, "pc session must settle");
+    if (fault == "access") {
+        check(result.completion == session_completion::failed &&
+              result.detail.find("IP_NOT_IMPLEMENTED") != std::string::npos &&
+              pc.edges == 6 && result.cpu->cycles == 6 && result.cpu->retired == 1,
+              "refused data transport must preserve ERROR and commit no PC edge");
+        return;
+    }
+    if (mode == "model" || fault == "none" || fault == "raw_pc") {
+        check(result.completion == session_completion::halted && result.halt &&
+              result.halt->pc == (fault == "raw_pc" ? 0x10000005u : 4u) && result.cpu->retired == 1, "pc session normal halt");
+        check(pc.edges == (mode == "model" ? 0u : 7u), "one edge per committed cycle");
+    } else {
+        const bool held = fault == "reset" || fault == "halt_reset";
+        const bool opening = fault == "pc4" || fault == "misaligned" || fault == "no_misaligned";
+        const bool halting = fault == "halted" || fault == "halt_pc";
+        const unsigned cycle = held ? 0 : halting || fault == "exit" || fault == "fail" ? 6 : 5;
+        const std::string port = fault == "halted" || fault == "halt_reset" ? "halted_o" :
+                                 fault == "pc4" ? "pc4_o" :
+                                 (fault == "misaligned" || fault == "no_misaligned") ? "misaligned_o" : "pc_o";
+        check(result.completion == session_completion::failed &&
+              result.detail.find("SHADOW_MISMATCH pc_unit." + port) == 0 &&
+              result.detail.find("at cycle " + std::to_string(cycle)) != std::string::npos,
+              ("wrong pc shadow report: " + result.detail).c_str());
+        check(result.detail.find(", pc=0x0000000" + std::string(cycle == 6 ? "4" : "0")) != std::string::npos,
+              "shadow report must carry the instruction PC");
+        check(pc.edges == cycle + (opening ? 0 : 1) &&
+              result.cpu->cycles == pc.edges, "closing edge must count, opening must not");
+        check(result.cpu->retired == (held || opening ? 0u : fault == "exit" || fault == "fail" ? 2u : 1u), "retirement at mismatch edge");
+        if (opening) {
+            auto* soc = dynamic_cast<kalam::platform::decoded_platform*>(sc_core::sc_find_object("soc"));
+            check(soc != nullptr && soc->cpu0.result().fetches == 1 &&
+                  soc->cpu0.result().reads == 0 && soc->cpu0.result().writes == 0,
+                  "opening mismatch preserves one real fetch and no data access");
+        }
+    }
+    std::cout << "PC_SESSION_PASS " << mode << " " << fault << '\n';
+}
+
+void pc_loop(kalam::cpu::rung rung, const std::string& scenario) {
+    auto broker = cci::cci_get_global_broker(cci::cci_originator("pc loop"));
+    broker.set_preset_cci_value("soc.cpu0.core.pc_unit.view",
+                                cci::cci_value(std::string(scenario == "raw_pc" ? "rtl" : "shadow")));
+    broker.set_preset_cci_value("soc.quantum_cycles", cci::cci_value(16u));
+    std::ostringstream output;
+    kalam::platform::decoded_platform soc("soc", rung, output);
+    test_pc_unit pc;
+    soc.cpu0.bind_blocks(nullptr, nullptr, nullptr, nullptr, &pc);
+    const bool terminal = scenario == "exit" || scenario == "fail" || scenario == "halt";
+    if (scenario == "exit" || scenario == "fail") {
+        soc.loader.stage({{0, 0x200010b7}, {4, scenario == "fail" ? 0xf010a223u : 0xf000a223u}});
+        pc.fault = "exit";
+    } else {
+        soc.loader.stage({{0, 0x00100093}, {4, 0x00100073}});
+        if (scenario == "halt") pc.fault = "halt_pc";
+    }
+    soc.cpu0.run_cycles(scenario == "budget" ? 6 : 24);
+    pc.check_hold = [&](bool held) {
+        const auto ctrl = soc.domain.controls(pc.edges);
+        check(held == (!ctrl.reset_n || ctrl.boot_hold), "each edge must carry reset or hold");
+    };
+    if (scenario == "reset_alone") {
+        soc.domain.schedule(soc.domain.period() * 9, false, false);
+        soc.domain.schedule(soc.domain.period() * 12, true, false);
+    }
+    if (scenario == "raw_pc") pc.fault = "raw_pc";
+    const bool held_fault = scenario == "hold" || scenario == "rearm";
+    if (held_fault) pc.fault = scenario;
+    if (scenario == "reset" || held_fault) {
+        soc.domain.schedule(soc.domain.period() * 9, true, true);
+        soc.domain.schedule(soc.domain.period() * 10, false, true);
+        soc.domain.schedule(soc.domain.period() * 12, true, false);
+    } else if (scenario == "closing" || scenario == "stop" || scenario == "budget") pc.fault = "closing";
+    if (scenario == "stop")
+        soc.domain.observe_publication([&](auto cycle, const auto&) {
+            if (cycle == 5) soc.domain.request_stop(0);
+        });
+    sc_core::sc_start();
+    const auto& result = soc.cpu0.result();
+    check(result.done && pc.edges == result.cycles, "loop must clock each committed cycle once");
+    if (scenario == "raw_pc") {
+        check(result.error.empty() && soc.cpu0.state().pc == 0x10000005 &&
+              result.fetches == 2 && result.retired == 1 && soc.cpu0.state().halted,
+              "ungated raw PC fetch must align, wrap and retain raw snapshot PC");
+    } else if (held_fault) {
+        const std::string port = scenario == "hold" ? "pc_o" : "halted_o";
+        check(result.error.find("SHADOW_MISMATCH pc_unit." + port) == 0 &&
+              result.error.find("at cycle 11, pc=0x00000004") != std::string::npos &&
+              result.cycles == 12 && result.retired == 1,
+              ("held rearm mismatch: " + result.error).c_str());
+    } else if (terminal || scenario == "budget" || scenario == "closing" || scenario == "stop") {
+        check(result.cycles == (terminal ? 7u : 6u) &&
+              result.retired == (scenario == "exit" || scenario == "fail" ? 2u : 1u) &&
+              result.error.find("SHADOW_MISMATCH pc_unit.pc_o") == 0,
+              "LT closing mismatch must settle before next quantum cycle");
+        if (rung == kalam::cpu::rung::lt)
+            check(sc_core::sc_time_stamp() == soc.domain.period() * result.cycles,
+                  "closing mismatch must settle at its own edge");
+    } else {
+        check(result.error.empty() && result.cycles == 24 &&
+              result.retired == 1u,
+              "idle cycles and reset while boot hold is already high");
+        if (scenario == "reset")
+            check(soc.cpu0.state().cause == kalam::cpu::halt_reason::illegal &&
+                  soc.cpu0.state().pc == 0, "chip reset clears IMEM before execution resumes");
+    }
+    std::cout << "PC_LOOP_PASS " << scenario << '\n';
+}
+
+void pc_decode(kalam::cpu::rung rung, std::uint32_t instruction, std::uint32_t expected) {
+    auto broker = cci::cci_get_global_broker(cci::cci_originator("pc decode"));
+    broker.set_preset_cci_value("soc.cpu0.core.pc_unit.view", cci::cci_value("rtl"));
+    test_pc_unit pc;
+    std::ostringstream output;
+    auto session = P::debug_session::make({rung, 6, false, {}}, output);
+    session->bind_blocks(nullptr, nullptr, nullptr, nullptr, &pc);
+    session->stage_imem({{0, instruction}});
+    stops sink;
+    for (unsigned i = 0; i < 9 && session->report().phase != session_phase::finished; ++i)
+        session->advance(sink);
+    check(!pc.observed.empty(), "decoder test must execute");
+    check(pc.observed.front().ctrl == expected, "packed ctrl differs from independent expected word");
+    std::cout << "PC_DECODE_PASS " << instruction << '\n';
+}
+
+void pc_gate(kalam::cpu::rung rung) {
+    auto broker = cci::cci_get_global_broker(cci::cci_originator("pc gate"));
+    broker.set_preset_cci_value("soc.cpu0.core.pc_unit.view", cci::cci_value("shadow"));
+    std::ostringstream output;
+    kalam::platform::decoded_platform soc("soc", rung, output);
+    test_pc_unit pc;
+    soc.cpu0.bind_blocks(nullptr, nullptr, nullptr, nullptr, &pc);
+    soc.loader.stage({{0, 0x00100093}, {4, 0x00100073}});
+    soc.cpu0.run_cycles(12);
+    soc.cpu0.enable_debug_gate([&](std::uint32_t address) -> std::optional<std::uint32_t> {
+        return soc.imem_core().word(address / 4);
+    }, true);
+    const auto drain = [] {
+        for (unsigned i = 0; sc_core::sc_pending_activity_at_current_time(); ++i) {
+            check(i < 64, "bounded gate drain");
+            sc_core::sc_start(sc_core::SC_ZERO_TIME);
+        }
+    };
+    for (unsigned i = 0; i < 10; ++i) {
+        sc_core::sc_start();
+        drain();
+        soc.domain.settle(soc.cpu0.result().cycles);
+        drain();
+        if (auto stop = soc.cpu0.prepare_gate()) {
+            check(stop->reason == kalam::cpu::debug::stop_reason::attach && pc.edges == 5,
+                  "attach parks after held edges");
+            const auto token = soc.cpu0.invalidate_preview(stop->state);
+            check(pc.edges == 5, "discarded preview cannot clock PC");
+            soc.cpu0.resume(token, kalam::cpu::debug::run_mode::single_step);
+            check(!soc.cpu0.release_gate(), "resume admits a single edge");
+            sc_core::sc_start();
+            drain();
+            soc.domain.settle(soc.cpu0.result().cycles);
+            drain();
+            check(soc.cpu0.prepare_gate().has_value() && pc.edges == 6 &&
+                  soc.cpu0.result().retired == 1, "one committed edge after resume");
+            check(soc.cpu0.prepare_gate().has_value() && pc.edges == 6,
+                  "parked polling cannot clock PC");
+            std::cout << "PC_GATE_PASS\n";
+            return;
+        }
+        check(!soc.cpu0.release_gate(), "held cycles release");
+    }
+    throw std::runtime_error("gate never reached attach");
+}
+
+void pc_late_attachment(kalam::cpu::rung rung, const std::string& entry) {
+    auto broker = cci::cci_get_global_broker(cci::cci_originator("late attachment"));
+    std::ostringstream output;
+    auto session = P::debug_session::make({rung, 12, entry == "attach", {}}, output);
+    if (entry == "target") (void)session->target();
+    broker.get_param_handle("soc.cpu0.core.pc_unit.view").set_cci_value(cci::cci_value("shadow"));
+    test_pc_unit pc;
+    session->bind_blocks(nullptr, nullptr, nullptr, nullptr, &pc);
+    session->stage_imem({{0, 0x00100073}});
+    stops sink;
+    session->advance(sink);
+    const auto result = session->report();
+    check(result.phase == session_phase::finished && result.completion == session_completion::failed &&
+          result.detail.find("pc_unit.view=shadow") != std::string::npos && pc.edges == 0,
+          "late non-model PC must be refused before execution");
+}
+
+void pc_attachment(kalam::cpu::rung rung, const std::string& mode, const std::string& entry) {
+    auto broker = cci::cci_get_global_broker(cci::cci_originator("pc attachment"));
+    broker.set_preset_cci_value("soc.cpu0.core.pc_unit.view", cci::cci_value(mode));
+    std::ostringstream output;
+    P::debug_session_plan plan{rung, 12, entry == "attach", {}};
+    if (entry == "endpoint") plan.endpoint = P::debug_endpoint{"127.0.0.1", 1234};
+    try {
+        auto session = P::debug_session::make(plan, output);
+        if (entry == "target") (void)session->target();
+    } catch (const std::exception& e) {
+        check(std::string(e.what()).find("pc_unit.view=" + mode) != std::string::npos,
+              "attachment refusal must name the selected view");
+        return;
+    }
+    throw std::runtime_error("attachment must refuse the non-model pc_unit view");
+}
+
 int sc_main(int argc, char** argv) try {
-    check(argc >= 2 && argc <= 4, "provide a test case or a rung and workload");
+    check(argc >= 2 && argc <= 5, "provide a test case or a rung and workload");
     const std::string test = argv[1];
     cci::cci_register_broker(new cci_utils::broker("platform session test"));
+    if (argc == 4 && test == "pc_authority") {
+        const auto rung = std::string(argv[2]) == "ut" ? kalam::cpu::rung::ut : kalam::cpu::rung::lt;
+        if (std::string(argv[3]) == "pins") pc_loop(rung, "idle");
+        else if (std::string(argv[3]) == "reset") pc_loop(rung, "reset_alone");
+        else pc_authority(rung, argv[3]);
+        return 0;
+    }
+    if (argc == 4 && test == "pc_late") {
+        pc_late_attachment(std::string(argv[2]) == "ut" ? kalam::cpu::rung::ut : kalam::cpu::rung::lt, argv[3]);
+        return 0;
+    }
+    if (argc == 5 && std::string(argv[1]) == "pc_decode") {
+        pc_decode(kalam::cpu::rung::ut, std::stoul(argv[3], nullptr, 0), std::stoul(argv[4], nullptr, 0));
+        return 0;
+    }
+    if (argc == 3 && test == "pc_gate") {
+        pc_gate(std::string(argv[2]) == "ut" ? kalam::cpu::rung::ut : kalam::cpu::rung::lt);
+        return 0;
+    }
+    if (argc == 4 && std::string(argv[1]) == "pc_loop") {
+        pc_loop(std::string(argv[2]) == "ut" ? kalam::cpu::rung::ut : kalam::cpu::rung::lt, argv[3]);
+        return 0;
+    }
+    if (argc == 5 && std::string(argv[1]) == "pc_session") {
+        pc_session(std::string(argv[2]) == "ut" ? kalam::cpu::rung::ut : kalam::cpu::rung::lt,
+                   argv[3], argv[4]);
+        return 0;
+    }
+    if (argc == 5 && std::string(argv[1]) == "pc_attachment") {
+        pc_attachment(std::string(argv[2]) == "ut" ? kalam::cpu::rung::ut : kalam::cpu::rung::lt,
+                      argv[3], argv[4]);
+        return 0;
+    }
     if (argc == 4 && test == "datapath") {
         const std::string rung = argv[2];
         check(rung == "ut" || rung == "lt", "invalid datapath test rung");

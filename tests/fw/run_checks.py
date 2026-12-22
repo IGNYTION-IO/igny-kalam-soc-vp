@@ -9,7 +9,7 @@
 # =============================================================================
 """Build the Kalam-SoC firmware with the managed tools and prove its layout.
 
-Spec v1.1 MAP-04, MAP-05, MAP-07, SIM-01 and CORE-09/12; SWIG v1.1 sections 2, 3 and 11.
+Spec v1.2.1 MAP-04, MAP-05, MAP-07, SIM-01 and CORE-09/12; SWIG v1.2 sections 2, 3 and 11.
 Run with the managed Python:  python3 -I -B tests/fw/run_checks.py --build-dir <empty dir>
 """
 import argparse
@@ -30,9 +30,9 @@ NM = RISCV_TOOLS / 'riscv-none-elf-nm'
 DEMOS = ('blink', 'counters', 'toggle', 'button_counter', 'registers', 'week1_arith')
 FW_SOURCES = ('Makefile', 'link.ld', 'layout.ld.in', 'crt0.S') + tuple(f'demos/{name}.c' for name in DEMOS)
 
-# The 37 RV32I instructions plus FENCE, ECALL and EBREAK (Spec v1.1 CORE-03, CORE-08, CORE-12),
+# The 37 RV32I instructions plus FENCE, ECALL and EBREAK (Spec v1.2.1 CORE-03, CORE-08, CORE-12),
 # as objdump prints them with -M no-aliases. ECALL and EBREAK are legal encodings that halt the
-# core (CORE-09), so firmware must never contain them (SWIG v1.1 section 11, rule 6).
+# core (CORE-09), so firmware must never contain them (SWIG v1.2 section 11, rule 6).
 RV32I = {
     'lui', 'auipc', 'jal', 'jalr', 'beq', 'bne', 'blt', 'bge', 'bltu', 'bgeu',
     'lb', 'lh', 'lw', 'lbu', 'lhu', 'sb', 'sh', 'sw',
@@ -299,7 +299,7 @@ def negative_cases(fw, scratch):
         tree = with_demo(label, source)
         expect_refusal(label, tree, scratch / label / 'build', marker, 'DEMOS=probe')
 
-    # A dense switch must compile to branches, never to a table in constant data (SWIG v1.1
+    # A dense switch must compile to branches, never to a table in constant data (SWIG v1.2
     # section 2): neither a jump table (case bodies with effects) nor a value lookup table.
     for label, body in [
         ('switch_jump_table', 'switch (GPIO_IN & 7u) { case 0: GPIO_OUT = 3; break; case 1: GPIO_OE = 9; break;\n'

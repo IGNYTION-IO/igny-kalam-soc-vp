@@ -287,3 +287,27 @@ does not establish a Kalam CPU interface. Implementation must test boot-window
 admission, raw defaults, repeated-use refusals, exact test inventory, typed
 failure propagation, EXIT/counter settlement and identity consistency before
 the runner advertises a runnable preset.
+
+The optional fifth `bind_blocks` argument is a caller-owned `cpu::pc_unit_rtl*`.
+The CPU selects it through `soc.cpu0.core.pc_unit.view`, locked at elaboration
+with default `model`. An RTL or shadow selection refuses `make` with
+`stop_on_attach` or an endpoint, and refuses `target()` before enabling resumable
+halts. Plain sessions use the ordinary execution gate with the selected backend.
+
+### Program counter execution
+
+The PC backend advances one logical clock for each committed CPU cycle,
+including held and halted idle cycles. Previews and discarded issues produce
+no clock edge. The interface uses C++ types.
+
+In RTL and shadow views the block's PC drives fetch, AUIPC and reported PCs.
+Fetch uses the aligned word address while reports retain the raw PC.
+The CPU owns the architectural halt latch. A faulty `halted_o` is observable
+through shadow comparisons. Shadow compares `pc4_o` and `misaligned_o` before
+data access, then `pc_o` and `halted_o` after the committed edge. A closing
+difference preserves the cycle's effects and counts and ends the run after
+settlement, taking priority over EXIT, budget, halt and user stop on that cycle.
+
+After an attachment-capable session or `target()` admits a debugger, the CPU
+checks the selected view again at the end of elaboration. A subsequent change
+to RTL or shadow is refused before execution.

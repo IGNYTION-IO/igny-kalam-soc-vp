@@ -8,8 +8,8 @@
  * ============================================================================= */
 /* Kalam-SoC firmware link script.
  *
- * Spec v1.1 MAP-04 (reset vector), MAP-05 (memory sizes), MAP-07 (loads and stores cannot reach
- * instruction memory) and MEM-04 (memories reset to zero); SWIG v1.1 section 3.
+ * Spec v1.2.1 MAP-04 (reset vector), MAP-05 (memory sizes), MAP-07 (loads and stores cannot reach
+ * instruction memory) and MEM-04 (memories reset to zero); SWIG v1.2 section 3.
  *
  * Harvard layout: code lives in instruction memory (IMEM), and the only thing loaded at boot is
  * that code. Data memory (DMEM) holds zero-initialised globals from the bottom and the stack from
