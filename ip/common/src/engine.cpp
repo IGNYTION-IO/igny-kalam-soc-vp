@@ -82,6 +82,13 @@ void engine::record_input(std::uint32_t port, std::uint64_t time, std::uint32_t 
     }
 }
 
+void engine::drop_inputs(std::uint32_t port, std::uint64_t time) {
+    if (port >= inputs_.size()) throw std::out_of_range("input port");
+    auto& h = inputs_[port];
+    h.erase(std::find_if(h.begin(), h.end(), [time](const auto& e) { return e.first >= time; }),
+            h.end());
+}
+
 std::uint32_t engine::sample(std::size_t port, std::uint64_t edge) const {
     const auto& h = inputs_[port];
     const std::uint64_t t = edge * period_; // strictly before t

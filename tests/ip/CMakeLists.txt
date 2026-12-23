@@ -69,6 +69,7 @@ function(kalam_ip_test name)
 endfunction()
 
 kalam_ip_test(ip_bus_helper_test SOURCES common/bus_test.cpp LIBS kalam_ip_view)
+kalam_ip_test(ip_answer_check_test SOURCES common/answer_check_test.cpp LIBS kalam_ip_engine)
 add_subdirectory(gpio)
 add_subdirectory(counters)
 add_subdirectory(memory)

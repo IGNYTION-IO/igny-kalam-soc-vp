@@ -60,51 +60,58 @@ bool params::validate(std::vector<std::string>& why) const {
 // ---- bus port -------------------------------------------------------------------------------
 
 bool bus_port::send(const output_record& r, const sc_time& delay, const sc_time& period,
-                    std::uint32_t presc, reply& combined) {
+                    std::uint32_t presc, bool scl_high, reply& combined) {
     if (r.port != out_port_command) return false;
     const command c = command::unpack(r.value);
     // I2CM-07: the quarter protocol every device sees, on this master's clock.
-    const bus_timing timing{period, presc + 1u, q1_wait_clocks(presc), sync_clocks};
+    const auto own_wait = std::uint32_t(q1_wait_clocks(presc));
+    const bus_timing timing{period, presc + 1u, own_wait, sync_clocks, scl_high};
     combined = reply{}; // wired-AND with nobody pulling: SDA high, no ACK, no stretch
     bit_stretch stretch{}; // per bit, the longest any device held SCL low
-    auto widen = [&stretch](const bit_stretch& s) {
-        for (unsigned b = 0; b < byte_bits; ++b)
-            if (s[b] > stretch[b]) stretch[b] = s[b];
+    auto widen = [&stretch](unsigned b, const sc_time& s) {
+        if (s > stretch[b]) stretch[b] = s;
     };
     for (int i = 0; i < bus.size(); ++i) {
         switch (c.op) {
-        case operation::start: bus[i]->start(delay, timing); break;
-        case operation::stop: bus[i]->stop(delay, timing); break;
+        case operation::start: widen(0, bus[i]->start(delay, timing)); break;
+        case operation::stop: widen(0, bus[i]->stop(delay, timing)); break;
         case operation::write: {
             const write_reply w = bus[i]->write(c.data, delay, timing);
             combined.ack = combined.ack || w.ack;
-            widen(w.stretch);
+            for (unsigned b = 0; b < byte_bits; ++b) widen(b, w.stretch[b]);
             break;
         }
         case operation::read: {
             const read_reply d = bus[i]->read(c.nack, delay, timing);
             combined.data = std::uint8_t(combined.data & d.data);
-            widen(d.stretch);
+            for (unsigned b = 0; b < byte_bits; ++b) widen(b, d.stretch[b]);
             break;
         }
         default: return false;
         }
     }
     if (period == SC_ZERO_TIME) return true;
-    // I2CM-07: each bit a slave stretches lasts its stretch, in whole clocks rounded up, plus the
-    // synchroniser's clocks before the master sees SCL high.
+    // I2CM-07: quarter 2 starts on the third rising edge after SCL is high, when that is later than
+    // PRESC + 1 clocks after quarter 1 starts. The edges count from the first one after the hold
+    // ends, so the whole clocks in it are what matters. The result takes the place of the wait the
+    // bit has without a stretch; it does not add to it.
     std::uint64_t total = 0;
-    for (const sc_time& s : stretch) {
-        if (s == SC_ZERO_TIME) continue;
-        // Quotient and remainder never overflow, for every sc_time up to sc_max_time(); `v + p - 1`
-        // would wrap there and turn a huge stretch into none. Each bit is capped before the sum,
-        // so nine of them cannot wrap either.
-        const auto v = s.value(), p = period.value();
-        const auto clocks = v / p + (v % p != 0 ? 1u : 0u);
-        total += (clocks > reply::max_stretch ? reply::max_stretch : clocks) + sync_clocks;
+    for (unsigned b = 0; b < byte_bits; ++b) {
+        if (stretch[b] == SC_ZERO_TIME) continue;
+        // Capped so that nine bits cannot wrap the sum, above anything the reply input holds.
+        constexpr std::uint64_t cap = std::uint64_t(2) * reply::max_stretch;
+        const std::uint64_t held = stretch[b].value() / period.value();
+        const std::uint64_t unstretched = b == 0 && scl_high ? 0 : own_wait;
+        total += q1_wait_clocks(presc, held > cap ? cap : held) - unstretched;
     }
     if (total > reply::max_stretch) ++saturated_;
     combined.stretch = std::uint32_t(total > reply::max_stretch ? reply::max_stretch : total);
+    return true;
+}
+
+bool bus_port::let_go(const output_record& r, const sc_time& delay) {
+    if (r.port != out_port_release) return false;
+    for (int i = 0; i < bus.size(); ++i) bus[i]->release(delay);
     return true;
 }
 
@@ -154,9 +161,11 @@ void lt::write_ip_stats(std::ostream& o) const {
 }
 
 void lt::deliver_to_devices(const output_record& r, const sc_time& delay) {
+    if (let_go(r, delay)) return;
     reply combined;
     const std::uint64_t saturated_before = saturated_stretches();
-    if (!send(r, delay, period(), i2cm_core.command_presc(), combined)) {
+    if (!send(r, delay, period(), i2cm_core.command_presc(), i2cm_core.command_found_scl_high(),
+              combined)) {
         model_fault("unexpected-record", "the I2C master drives no port " + std::to_string(r.port));
         return;
     }
@@ -192,10 +201,12 @@ void ut::write_ip_stats(std::ostream& o) const {
 }
 
 void ut::deliver_to_devices(const output_record& r, const sc_time& delay) {
+    if (let_go(r, delay)) return;
     reply combined;
     // UT has no clock: a stretch takes no time, so it is not passed on, and the devices get the
     // command's quarter protocol with a zero clock.
-    if (!send(r, delay, SC_ZERO_TIME, i2cm_core.command_presc(), combined)) {
+    if (!send(r, delay, SC_ZERO_TIME, i2cm_core.command_presc(),
+              i2cm_core.command_found_scl_high(), combined)) {
         model_fault("unexpected-record", "the I2C master drives no port " + std::to_string(r.port));
         return;
     }

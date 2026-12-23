@@ -9,8 +9,9 @@
 # =============================================================================
 """Plant one fault at a time and require tests/fw/demos/run_checks.py to fail on it with an assertion.
 
-A fault is planted either in a scratch copy of fw/ (the firmware) or in a scratch copy of the
-checks themselves (the press script), never in the real tree.
+A fault is planted in a scratch copy of fw/ (the firmware), of the checks themselves (the press
+script) or of the correct student adder (checked through --week1-split), never in the real tree. The
+adder's fault builds a second simulator, next to the one given, in the scratch directory.
 
 Run with the managed Python, after building the simulator:
     python3 -I -B tests/fw/demos/mutations.py --simulator <build>/vp/kalam-vp-sim --scratch <empty dir>
@@ -23,9 +24,11 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[3]
 CHECKS = ROOT / 'tests/fw/demos/run_checks.py'
+STUDENT_ADDER = ROOT / 'tests/core_blocks/student/adder.sv'
 
-# (name, where, file, before, after, demo, marker): where is 'fw' (a file of the firmware tree) or
-# 'checks' (run_checks.py); demo is the --only selection; marker is text the failure must contain.
+# (name, where, file, before, after, demo, marker): where is 'fw' (a file of the firmware tree),
+# 'checks' (run_checks.py) or 'adder' (the student adder, run with --week1-split); demo is the --only
+# selection; marker is text the failure must contain.
 MUTATIONS = [
     ('press_dropped_from_script', 'checks', 'run_checks.py',
      '(61_000, UP), ', '', 'button_counter', 'button_counter_lt: count lines'),
@@ -53,6 +56,10 @@ MUTATIONS = [
      'for (uint32_t i = 7u; i-- > 0;)', 'for (uint32_t i = 6u; i-- > 0;)', 'toggle', 'toggle_ut: pins'),
     ('toggle_waits_half_a_step', 'fw', 'demos/toggle.c',
      '< (uint32_t)(STEP_CYCLES)', '< (uint32_t)(STEP_CYCLES) / 2u', 'toggle', 'toggle_ut: steps are not'),
+    # docs/WEEK1_LAB.md, part 6: cout becomes the signed overflow. Only the split wrapper can see it.
+    ('split_adder_cout_is_overflow', 'adder', 'adder.sv',
+     'assign cout = carry[W];', 'assign cout = carry[W] ^ carry[W-1];', 'week1_split',
+     "week1_split_shadow_ut: expected PASS exit=0 as the last line, got exit 5: 'kalam-vp: SHADOW alu_adder.sum_o"),
 ]
 
 
@@ -75,12 +82,19 @@ def main():
         raise SystemExit(f'{scratch} is not empty')
     scratch.mkdir(parents=True, exist_ok=True)
     target = ['--simulator', str(args.simulator.resolve())] if args.simulator else ['--build', str(args.build.resolve())]
+    like = args.build.resolve() if args.build else args.simulator.resolve().parents[1]
 
     missed = []
     for name, where, filename, before, after, demo, marker in MUTATIONS:
         work = scratch / name
         checks, fw = CHECKS, ROOT / 'fw'
-        if where == 'fw':
+        selection = [*target, '--only', demo]
+        if where == 'adder':
+            adder = work / filename
+            work.mkdir()
+            adder.write_text(plant(STUDENT_ADDER.read_text(), before, after, name))
+            selection = ['--week1-split', str(work / 'build'), '--like', str(like), '--adder', str(adder)]
+        elif where == 'fw':
             fw = work / 'fw'
             shutil.copytree(ROOT / 'fw', fw, ignore=shutil.ignore_patterns('build'))
             (fw / filename).write_text(plant((fw / filename).read_text(), before, after, name))
@@ -88,8 +102,8 @@ def main():
             work.mkdir()
             checks = work / filename
             checks.write_text(plant(CHECKS.read_text(), before, after, name))
-        result = subprocess.run([sys.executable, '-I', '-B', str(checks), *target, '--fw', str(fw),
-                                 '--vp-root', str(args.vp_root.resolve()), '--only', demo,
+        result = subprocess.run([sys.executable, '-I', '-B', str(checks), '--fw', str(fw),
+                                 '--vp-root', str(args.vp_root.resolve()), *selection,
                                  '--scratch', str(work / 'checks')], capture_output=True, text=True)
         output = result.stdout + result.stderr
         failure = [line for line in output.splitlines() if line.startswith('FW_DEMO_CHECK_FAILED ')]

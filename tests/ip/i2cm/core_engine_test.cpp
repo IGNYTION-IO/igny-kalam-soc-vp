@@ -7,10 +7,8 @@
 // Description : I2C master functional core and edge engine tests.
 // =============================================================================
 // I2C master functional core and the shared edge engine, without SystemC.
-// Expected values are typed by hand from Spec v1.2 (section 9 I2C master table, I2CM-01 to
-// I2CM-07, section 3, MAP-03, MAP-06, KSB-04, RST-01 to RST-03), I2CM-03 and I2CM-07 as the
-// reference RTL's description states them (kit v1.2.2, rtl_ref/p3_i2cm/spec.md), and Kalam IP
-// contract 3 (K2, R4).
+// Expected values are typed by hand from Spec v1.2.1 (section 9 I2C master table, I2CM-01 to
+// I2CM-08, section 3, MAP-03, MAP-06, KSB-04, RST-01 to RST-03) and Kalam IP contract 3 (K2, R4).
 #include "../common/check.hpp"
 
 #include <kalam/ip/engine.hpp>
@@ -103,6 +101,14 @@ struct rig {
 };
 
 using seq = std::vector<std::pair<std::uint64_t, std::uint32_t>>;
+
+// (edge, value) of every record that the master let go of the bus.
+seq releases(const rig& g) {
+    seq v;
+    for (const auto& rec : g.obs.records)
+        if (rec.port == M::out_port_release) v.emplace_back(rec.edge, rec.value);
+    return v;
+}
 
 // A command record's value, typed field by field.
 std::uint32_t cmd_value(M::operation op, std::uint8_t data = 0, bool nack = false) {
@@ -240,11 +246,12 @@ TEST_CASE("I2CM-07: T = 4 x (PRESC + 1) clocks, from the reset value 62 and up t
 }
 
 TEST_CASE("I2CM-02, I2CM-07: the clocks a slave's stretching adds (as the views convert it) lengthen "
-          "a WRITE or READ; a START is not lengthened") {
+          "every command, each by its own reply") {
     rig g;
     fast(g);
-    g.reply(3, true, 0xFF, 7);   // not sampled: START does not wait for a stretch
-    CHECK(g.ok(CMD, START, 3));  // edge 4, ends at 16
+    CHECK(g.ok(CMD, START, 3));  // edge 4; 12 clocks, ends at 16
+    g.reply(4, false);
+    CHECK_EQ(g.rd(STATUS, 15), BUSY | BUS_ACTIVE);
     CHECK_EQ(g.rd(STATUS, 16), BUS_ACTIVE);
     CHECK(g.ok(CMD, WRITE, 17)); // edge 18; 108 + 5 clocks, ends at edge 131
     g.reply(18, true, 0xFF, 5);
@@ -254,46 +261,76 @@ TEST_CASE("I2CM-02, I2CM-07: the clocks a slave's stretching adds (as the views 
     g.reply(133, false, 0x11, 3);
     CHECK_EQ(g.rd(RXDATA, 243), 0u);
     CHECK_EQ(g.rd(RXDATA, 244), 0x11u);
-    CHECK_EQ(g.core.counted().stretch_cycles, 8u);
-    CHECK_EQ(g.core.counted().busy_cycles, 12u + 113u + 111u);
+    CHECK(g.ok(CMD, START, 245)); // edge 246; 12 + 7 clocks, ends at edge 265
+    g.reply(246, false, 0xFF, 7);
+    CHECK_EQ(g.rd(STATUS, 264), BUSY | BUS_ACTIVE);
+    CHECK_EQ(g.rd(STATUS, 265), BUS_ACTIVE);
+    CHECK(g.ok(CMD, STOP, 266)); // edge 267; 12 + 2 clocks, ends at edge 281
+    g.reply(267, false, 0xFF, 2);
+    CHECK_EQ(g.rd(STATUS, 280), BUSY | BUS_ACTIVE);
+    CHECK_EQ(g.rd(STATUS, 281), 0u);
+    CHECK_EQ(g.core.counted().stretch_cycles, 17u);
+    CHECK_EQ(g.core.counted().busy_cycles, 12u + 113u + 111u + 19u + 14u);
 }
 
-TEST_CASE("I2CM-07: with PRESC < 2 every bit of every command takes (2 - PRESC) clocks longer; "
-          "with PRESC = 2 none does; the ACK is still sampled 2 quarters before the end") {
+TEST_CASE("I2CM-07: with PRESC < 2 quarter 1 waits (2 - PRESC) clocks in each bit that releases SCL, and "
+          "not in the first bit of a command that finds SCL high, after reset or a STOP; with PRESC "
+          "= 2 nothing waits; the ACK is still sampled 2 quarters before the end") {
     rig g;
-    CHECK(g.ok(PRESC, 0, 1)); // T = 4 clocks, + 2 per bit
+    CHECK(g.ok(PRESC, 0, 1)); // T = 4 clocks, a wait is 2
     CHECK(g.ok(CTRL, EN, 2));
-    CHECK(g.ok(CMD, START, 3)); // edge 4; 4 + 2 clocks, ends at 10
-    CHECK_EQ(g.rd(STATUS, 9), BUSY | BUS_ACTIVE);
-    CHECK_EQ(g.rd(STATUS, 10), BUS_ACTIVE);
-    CHECK(g.ok(CMD, WRITE, 11)); // edge 12; 9 x (4 + 2) = 54 clocks, ends at 66
-    g.reply(12, false);
-    CHECK_EQ(g.rd(STATUS, 63), BUSY | BUS_ACTIVE);
-    CHECK_EQ(g.rd(STATUS, 64), BUSY | ACK_ERR | BUS_ACTIVE); // 2 quarters = 2 clocks early
-    CHECK_EQ(g.rd(STATUS, 66), ACK_ERR | BUS_ACTIVE);
-    CHECK(g.ok(CMD, STOP, 67)); // edge 68; 6 clocks, ends at 74
-    CHECK_EQ(g.rd(STATUS, 73), BUSY | ACK_ERR | BUS_ACTIVE);
-    CHECK_EQ(g.rd(STATUS, 74), ACK_ERR);
-    CHECK(g.ok(PRESC, 1, 75)); // T = 8 clocks, + 1 per bit
-    CHECK(g.ok(CMD, START, 76)); // edge 77; 9 clocks, ends at 86
+    CHECK(g.ok(CMD, START, 3)); // after reset, SCL high: exactly T. Edge 4, ends at 8
+    CHECK_EQ(g.rd(STATUS, 7), BUSY | BUS_ACTIVE);
+    CHECK_EQ(g.rd(STATUS, 8), BUS_ACTIVE);
+    CHECK(g.ok(CMD, WRITE, 9)); // after START: 9 T + 18 = 54. Edge 10, ends at 64
+    g.reply(10, false);
+    CHECK_EQ(g.rd(STATUS, 61), BUSY | BUS_ACTIVE);
+    CHECK_EQ(g.rd(STATUS, 62), BUSY | ACK_ERR | BUS_ACTIVE); // 2 quarters = 2 clocks early
+    CHECK_EQ(g.rd(STATUS, 63), BUSY | ACK_ERR | BUS_ACTIVE);
+    CHECK_EQ(g.rd(STATUS, 64), ACK_ERR | BUS_ACTIVE);
+    CHECK(g.ok(CMD, START, 65)); // repeated START: T + 2. Edge 66, ends at 72
+    CHECK_EQ(g.rd(STATUS, 71), BUSY | BUS_ACTIVE);
+    CHECK_EQ(g.rd(STATUS, 72), BUS_ACTIVE);
+    CHECK(g.ok(CMD, STOP, 73)); // SCL low: T + 2. Edge 74, ends at 80
+    CHECK_EQ(g.rd(STATUS, 79), BUSY | BUS_ACTIVE);
+    CHECK_EQ(g.rd(STATUS, 80), 0u);
+    CHECK(g.ok(CMD, START, 81)); // after a STOP: exactly T. Edge 82, ends at 86
     CHECK_EQ(g.rd(STATUS, 85), BUSY | BUS_ACTIVE);
     CHECK_EQ(g.rd(STATUS, 86), BUS_ACTIVE);
-    CHECK(g.ok(CMD, READ, 87)); // edge 88; 9 x (8 + 1) = 81 clocks, ends at 169
-    g.reply(88, false, 0x7E);
-    CHECK_EQ(g.rd(RXDATA, 168), 0u);
-    CHECK_EQ(g.rd(RXDATA, 169), 0x7Eu);
-    CHECK(g.ok(PRESC, 2, 170)); // T = 12 clocks, no wait
-    CHECK(g.ok(CMD, STOP, 171)); // edge 172; 12 clocks, ends at 184
-    CHECK_EQ(g.rd(STATUS, 183), BUSY | BUS_ACTIVE);
-    CHECK_EQ(g.rd(STATUS, 184), 0u);
-    CHECK_EQ(g.core.counted().busy_cycles, 6u + 54u + 6u + 9u + 81u + 12u);
+    CHECK(g.ok(CMD, STOP, 87)); // T + 2. Edge 88, ends at 94
+    CHECK_EQ(g.rd(STATUS, 93), BUSY | BUS_ACTIVE);
+    CHECK_EQ(g.rd(STATUS, 94), 0u);
+    CHECK(g.ok(CMD, STOP, 95)); // a STOP with SCL high: T. Edge 96, ends at 100
+    CHECK_EQ(g.rd(STATUS, 99), BUSY);
+    CHECK_EQ(g.rd(STATUS, 100), 0u);
+    CHECK(g.ok(CMD, WRITE, 101)); // SCL high in bit 0 only: 9 T + 16 = 52. Edge 102, ends at 154
+    g.reply(102, true);
+    CHECK_EQ(g.rd(STATUS, 153), BUSY);
+    CHECK_EQ(g.rd(STATUS, 154), 0u);
+    CHECK(g.ok(PRESC, 1, 155)); // T = 8 clocks, a wait is 1
+    CHECK(g.ok(CMD, START, 156)); // SCL low: T + 1. Edge 157, ends at 166
+    CHECK_EQ(g.rd(STATUS, 165), BUSY | BUS_ACTIVE);
+    CHECK_EQ(g.rd(STATUS, 166), BUS_ACTIVE);
+    CHECK(g.ok(CMD, READ, 167)); // 9 x (8 + 1) = 81. Edge 168, ends at 249
+    g.reply(168, false, 0x7E);
+    CHECK_EQ(g.rd(RXDATA, 248), 0u);
+    CHECK_EQ(g.rd(RXDATA, 249), 0x7Eu);
+    CHECK(g.ok(PRESC, 2, 250)); // T = 12 clocks, no wait
+    CHECK(g.ok(CMD, STOP, 251)); // edge 252, ends at 264
+    CHECK_EQ(g.rd(STATUS, 263), BUSY | BUS_ACTIVE);
+    CHECK_EQ(g.rd(STATUS, 264), 0u);
+    CHECK_EQ(g.core.counted().busy_cycles,
+             4u + 54u + 6u + 6u + 4u + 6u + 4u + 52u + 9u + 81u + 12u);
     CHECK_EQ(g.core.counted().stretch_cycles, 0u);
-    CHECK_EQ(M::command_clocks(M::operation::write, 0), 54u);
-    CHECK_EQ(M::command_clocks(M::operation::read, 1), 81u);
-    CHECK_EQ(M::command_clocks(M::operation::start, 2), 12u);
-    CHECK_EQ(M::command_clocks(M::operation::stop, 62), 252u);
-    CHECK_EQ(M::command_clocks(M::operation::write, 4095), 147456u);
     CHECK(g.faults.empty());
+    CHECK_EQ(M::command_clocks(M::operation::write, 0, false), 54u);
+    CHECK_EQ(M::command_clocks(M::operation::write, 0, true), 52u);
+    CHECK_EQ(M::command_clocks(M::operation::read, 1, false), 81u);
+    CHECK_EQ(M::command_clocks(M::operation::start, 0, true), 4u);
+    CHECK_EQ(M::command_clocks(M::operation::stop, 1, false), 9u);
+    CHECK_EQ(M::command_clocks(M::operation::start, 2, false), 12u);
+    CHECK_EQ(M::command_clocks(M::operation::stop, 62, false), 252u);
+    CHECK_EQ(M::command_clocks(M::operation::write, 4095, false), 147456u);
 }
 
 TEST_CASE("I2CM-03, I2CM-05: a NACK sets ACK_ERR; a WRITE or READ after it runs; a READ keeps "
@@ -343,7 +380,7 @@ TEST_CASE("I2CM-03, I2CM-05: a NACK sets ACK_ERR; a WRITE or READ after it runs;
     CHECK(g.faults.empty());
 }
 
-TEST_CASE("I2CM-03, I2CM-04: START clears ACK_ERR and sets BUS_ACTIVE on the edge BUSY rises; a "
+TEST_CASE("I2CM-03, I2CM-08: START clears ACK_ERR and sets BUS_ACTIVE on the edge BUSY rises; a "
           "WRITE's NACK sets ACK_ERR on the edge that starts quarter 2 of its ACK bit, 2 x (PRESC "
           "+ 1) clocks before BUSY falls, after its stretch; STOP clears BUS_ACTIVE as BUSY falls") {
     rig g;
@@ -360,6 +397,7 @@ TEST_CASE("I2CM-03, I2CM-04: START clears ACK_ERR and sets BUS_ACTIVE on the edg
     CHECK_EQ(g.rd(STATUS, 170), BUSY | ACK_ERR | BUS_ACTIVE);
     CHECK_EQ(g.rd(STATUS, 171), ACK_ERR | BUS_ACTIVE);
     CHECK(g.ok(CMD, STOP, 172)); // edge 173, ends at 189
+    g.reply(173, false);
     CHECK_EQ(g.rd(STATUS, 188), BUSY | ACK_ERR | BUS_ACTIVE);
     CHECK_EQ(g.rd(STATUS, 189), ACK_ERR);
     CHECK_EQ(g.rd(STATUS, 190), ACK_ERR);
@@ -382,7 +420,7 @@ TEST_CASE("I2CM-05: CMD is ignored while EN = 0, with no or several command bits
                             START | NACK, 0x20u})
         CHECK(g.ok(CMD, v, c++)); // cycles 4..11
     CHECK_EQ(g.rd(STATUS, 12), 0u);
-    CHECK(g.ok(CMD, 0x20u | START, 13)); // START: edge 14, ends at 20
+    CHECK(g.ok(CMD, 0x20u | START, 13)); // START: edge 14, ends at 18
     CHECK_EQ(g.rd(STATUS, 14), BUSY | BUS_ACTIVE);
     CHECK(g.commands() == (seq{{14, S_}}));
     CHECK_EQ(g.core.counted().cmd_ignored_disabled, 1u);
@@ -453,11 +491,37 @@ TEST_CASE("RST-01, RST-02, R4: reset ends a command and returns every register t
     // RST-02: a command started before boot_hold keeps running and completes during it.
     CHECK(g.ok(PRESC, 0, 66));
     CHECK(g.ok(CTRL, EN, 67));
-    CHECK(g.ok(CMD, START, 90)); // edge 91; PRESC = 0: 4 + 2 clocks, ends at 97
+    // The reset released SCL, which the cut WRITE had pulled low: this START finds it high.
+    CHECK(g.ok(CMD, START, 90)); // edge 91; PRESC = 0: exactly T = 4 clocks, ends at 95
+    CHECK_EQ(g.rd(STATUS, 94), BUSY | BUS_ACTIVE);
+    CHECK_EQ(g.rd(STATUS, 95), BUS_ACTIVE);
     CHECK(g.ok(CMD, READ, 98));  // edge 99; 54 clocks, ends at 153, inside the hold
     g.reply(99, false, 0x3D);
     CHECK_EQ(g.rd(STATUS, 171), BUS_ACTIVE);
     CHECK_EQ(g.rd(RXDATA, 172), 0x3Du);
+    CHECK(g.faults.empty());
+}
+
+TEST_CASE("RST-01: the first edge of a reset lets go of both lines, with one record for the devices: in "
+          "a command, and between commands while SCL is held low; none when the bus is idle") {
+    rig g(frame({{1, RUN}, {10, RST}, {13, RUN}, {30, RST}, {33, RUN}, {38, RST}, {40, RUN},
+                 {60, RST}, {62, RUN}}));
+    auto cmd = [&g](std::uint32_t v, std::uint64_t c) { // at PRESC 0
+        CHECK(g.ok(PRESC, 0, c));
+        CHECK(g.ok(CTRL, EN, c + 1));
+        CHECK(g.ok(CMD, v, c + 2));
+    };
+    CHECK_EQ(g.rd(STATUS, 9), 0u); // resets at edges 1 and 11 (to 13) find an idle bus
+    cmd(START, 14);                // edges 17 to 21; then SCL stays low
+    CHECK_EQ(g.rd(STATUS, 29), BUS_ACTIVE);
+    cmd(STOP, 34);                 // edges 37 to 41, cut short at 39: a STOP ends with SCL high
+    cmd(START, 41);                // edges 44 to 48
+    CHECK(g.ok(CMD, STOP, 50));    // edges 51 to 57
+    CHECK_EQ(g.rd(STATUS, 59), 0u);
+    CHECK_EQ(g.rd(STATUS, 63), 0u); // the reset at edge 61 finds an idle bus
+    CHECK(releases(g) == (seq{{31, 1}, {39, 1}}));
+    CHECK(g.commands() == (seq{{17, S_}, {37, P_}, {44, S_}, {51, P_}}));
+    CHECK_EQ(g.core.counted().aborted_by_reset, 1u);
     CHECK(g.faults.empty());
 }
 
@@ -488,7 +552,7 @@ TEST_CASE("K2: accesses before the first reset edge are refused") {
 
 TEST_CASE("Contract 3: advance_idle(n) equals n steps, through a stretch, the PRESC < 2 wait, the "
           "ACK sample and past a completion") {
-    for (std::uint64_t n : {1ull, 5ull, 54ull, 55ull, 56ull, 57ull, 58ull, 80ull}) {
+    for (std::uint64_t n : {1ull, 5ull, 52ull, 53ull, 54ull, 55ull, 56ull, 80ull}) {
         M::core a{D::soc_i2cm0}, b{D::soc_i2cm0};
         null_sink sa, sb;
         M::reply x;
@@ -517,9 +581,10 @@ TEST_CASE("Contract 3: advance_idle(n) equals n steps, through a stretch, the PR
         CHECK_EQ(a.counted().completed, b.counted().completed);
         CHECK_EQ(a.counted().nacked_writes, b.counted().nacked_writes);
         CHECK(sa.got == sb.got);
-        CHECK_EQ(a.busy(), n < 57); // PRESC = 0: 9 x (4 + 2) clocks plus a stretch of 3
-        // The NACK is sampled when 2 quarters (2 clocks) remain, after edge 55 of 57.
-        CHECK_EQ((a.registers().peek(5).value & ACK_ERR) != 0, n >= 55);
+        // PRESC = 0 with SCL high in bit 0: 9 x 4 + 8 x 2 clocks plus a stretch of 3.
+        CHECK_EQ(a.busy(), n < 55);
+        // The NACK is sampled when 2 quarters (2 clocks) remain, after edge 53 of 55.
+        CHECK_EQ((a.registers().peek(5).value & ACK_ERR) != 0, n >= 53);
     }
 }
 

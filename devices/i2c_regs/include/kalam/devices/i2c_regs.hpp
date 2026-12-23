@@ -7,7 +7,7 @@
 // Description : I2C register test device at UT and LT.
 // =============================================================================
 // I2C register test device (UT/LT, transaction level): 16 eight-bit registers behind a 7-bit
-// address, spoken to with the external-master protocol of the Kalam-SoC I2C slave (Spec v1.2
+// address, spoken to with the external-master protocol of the Kalam-SoC I2C slave (Spec v1.2.1
 // section 9): write = START, {ADDR, W}, pointer, data, ..., STOP; read = START, {ADDR, W},
 // pointer, repeated START, {ADDR, R}, data, ..., NACK, STOP. The pointer auto-increments after
 // each data byte. The protocol is the specified slave's; the board part differs from it only where
@@ -29,7 +29,9 @@ public:
     sc_core::sc_export<ip::i2cm::i2c_device_if> i2c{"i2c"};
 
     // `address` is the 7-bit address; `stretch` how long the device holds SCL low in the ACK bit
-    // of each byte it acknowledges (zero: it never stretches). A byte it sends is not stretched.
+    // of each byte it acknowledges, from the master's release of SCL (zero: it never stretches).
+    // The bit grows by what I2CM-07 makes of it: a stretch within the master's quarter adds
+    // nothing. A byte it sends is not stretched.
     i2c_regs(sc_core::sc_module_name n, std::uint8_t address,
              const sc_core::sc_time& stretch = sc_core::SC_ZERO_TIME)
         : sc_core::sc_module(n), address_(std::uint8_t(address & 0x7Fu)), stretch_(stretch) {
@@ -37,11 +39,13 @@ public:
     }
 
     // The device answers bytes only, so it does not use the master's bit timing.
-    void start(const sc_core::sc_time&, const ip::i2cm::bus_timing&) override {
+    sc_core::sc_time start(const sc_core::sc_time&, const ip::i2cm::bus_timing&) override {
         state_ = state::address; // the pointer is kept: a read sets it, then a repeated START
+        return sc_core::SC_ZERO_TIME;
     }
-    void stop(const sc_core::sc_time&, const ip::i2cm::bus_timing&) override {
+    sc_core::sc_time stop(const sc_core::sc_time&, const ip::i2cm::bus_timing&) override {
         state_ = state::idle;
+        return sc_core::SC_ZERO_TIME;
     }
 
     ip::i2cm::write_reply write(std::uint8_t byte, const sc_core::sc_time&,

@@ -41,11 +41,16 @@ public:
 
 protected:
     // Deliver one command record to every device and return the combined reply. `period` turns
-    // each stretched bit into clocks (I2CM-07: rounded up, plus the synchroniser's); a zero period
-    // ignores stretches. `presc` is the command's PRESC, which gives every device its bit timing
-    // (bus_timing), with `period` as its clock. Returns false for a record this IP never emits.
+    // each stretched bit into the clocks it adds (I2CM-07); a zero period ignores stretches.
+    // `presc` is the command's PRESC and `scl_high` whether it found SCL high: with `period` as the
+    // clock they give every device its bit timing (bus_timing). Returns false for a record this IP
+    // never emits.
     bool send(const output_record& r, const sc_core::sc_time& delay,
-              const sc_core::sc_time& period, std::uint32_t presc, reply& combined);
+              const sc_core::sc_time& period, std::uint32_t presc, bool scl_high,
+              reply& combined);
+    // A reset edge let go of the bus: every device is told, at now + delay. Returns false for a
+    // record that is not that one.
+    bool let_go(const output_record&, const sc_core::sc_time& delay);
     void write_port_stats(std::ostream&) const;
 
 private:
@@ -58,9 +63,8 @@ struct core_holder {
 };
 
 // LT: a command lasts its I2CM-07 clocks of the configured period from the edge after the CMD
-// store: its periods of 4 x (PRESC + 1) clocks, with PRESC < 2 the synchroniser's wait in every
-// bit, and for each bit a slave stretches the stretch plus 2 clocks. The devices answer a byte when
-// it starts.
+// store: its periods of 4 x (PRESC + 1) clocks, and in each bit the clocks quarter 2 waits for the
+// third edge after SCL is high. The devices answer a byte when it starts.
 class lt final : private core_holder, public lt_view_base, public bus_port {
 public:
     params i2cm_params;

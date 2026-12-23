@@ -108,6 +108,10 @@ add_test(NAME host_paths
 add_test(NAME host_paths_self_test
   COMMAND "${KALAM_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/host/check_host_paths.py" --self-test)
 set_tests_properties(host_paths host_paths_self_test PROPERTIES LABELS host-paths)
+# The generated register files in spec/generated must be what spec/regmap.yaml and the generator give.
+add_test(NAME spec_generated_current
+  COMMAND "${KALAM_PYTHON}" -E -s -B "${CMAKE_CURRENT_SOURCE_DIR}/spec/generate.py" --check)
+set_tests_properties(spec_generated_current PROPERTIES LABELS spec)
 if(TARGET kalam_ip_gpio AND TARGET kalam_ip_counters)
   add_executable(kalam_ip_binding_test tests/platform/ip/main.cpp)
   target_link_libraries(kalam_ip_binding_test PRIVATE kalam_platform_ip)

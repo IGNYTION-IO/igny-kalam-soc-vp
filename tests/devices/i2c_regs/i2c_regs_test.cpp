@@ -10,8 +10,8 @@
 // another address: register writes and reads with the specified external-master protocol, burst
 // access with the pointer wrapping 15 -> 0, the pointer byte taken mod 16, traffic to another
 // address ignored, an absent address not acknowledged, and the device's clock stretch lengthening
-// each byte it acknowledges at LT only (with the master's synchroniser clocks, I2CM-07). Expected values are typed by hand from Spec v1.2 section 9
-// (I2C master table, I2CM-01 to I2CM-07; the I2C slave's external master protocol, I2CS-01,
+// each byte it acknowledges, at LT only (I2CM-07). Expected values are typed by hand from Spec v1.2.1
+// section 9 (I2C master table, I2CM-01 to I2CM-08; the I2C slave's external master protocol, I2CS-01,
 // I2CS-05) and ADR section 9 (an I2C register device with 16 registers).
 #include "../../ip/common/bus.hpp"
 #include "../../ip/common/check.hpp"
@@ -145,6 +145,66 @@ struct bench final : sc_module {
     }
 };
 
+// The master is reset in the middle of a data byte (LT) or between two commands (UT), with the bus held;
+// new firmware then reads the register back. The devices are not reset.
+struct reset_bench final : sc_module {
+    scripted_control frame{RST, no_cycle - 1};
+    sticky_fault_sink faults;
+    kalam::devices::i2c_regs lt_a{"lt_a", A}, ut_a{"ut_a", A};
+    std::unique_ptr<M::lt> lt_i2cm;
+    std::unique_ptr<M::ut> ut_i2cm;
+    initiator lt_cpu{"lt_cpu"}, ut_cpu{"ut_cpu"};
+    std::vector<unsigned> lt_kept, ut_kept; // the register, and the registers written, after the reset
+    std::vector<std::uint8_t> lt_read, ut_read;
+    explicit reset_bench(sc_module_name n) : sc_module(n) {
+        frame.set_from(1, RUN);
+        frame.set_from(200, RST);
+        frame.set_from(203, RUN);
+        lt_i2cm = std::make_unique<M::lt>("lt_i2cm", D::soc_i2cm0, manifest_identity(), frame,
+                                          faults, T);
+        ut_i2cm = std::make_unique<M::ut>("ut_i2cm", D::soc_i2cm0, manifest_identity(), faults);
+        lt_i2cm->bus(lt_a.i2c);
+        ut_i2cm->bus(ut_a.i2c);
+        lt_cpu.socket.bind(lt_i2cm->socket);
+        ut_cpu.socket.bind(ut_i2cm->socket);
+        SC_THREAD(lt_run);
+        SC_THREAD(ut_run);
+    }
+    // START, {A, W}, pointer 3, 0x5A: the last byte is left running.
+    static void cut_short(firmware& f) {
+        f.w(PRESC, 0);
+        f.w(CTRL, EN);
+        f.cmd(START);
+        CHECK(f.send(std::uint8_t(A << 1)) && f.send(3));
+        f.w(TXDATA, 0x5A);
+        f.w(CMD, WRITE);
+    }
+    static void keep(const kalam::devices::i2c_regs& d, std::vector<unsigned>& out) {
+        out = {d.reg(3), unsigned(d.register_writes())};
+    }
+    void lt_run() {
+        wait_until(T * 50.0);
+        firmware f{lt_cpu, true};
+        cut_short(f);
+        CHECK(sc_time_stamp() < T * 200.0); // the reset comes inside the byte, 54 clocks long
+        CHECK(sc_time_stamp() > T * 150.0);
+        wait_until(T * 210.0);
+        keep(lt_a, lt_kept);
+        f.w(PRESC, 0);
+        f.w(CTRL, EN);
+        lt_read = f.read_regs(A, 3, 1);
+    }
+    void ut_run() {
+        ut_i2cm->reset();
+        firmware f{ut_cpu, false};
+        cut_short(f);
+        ut_i2cm->reset();
+        keep(ut_a, ut_kept);
+        f.w(CTRL, EN);
+        ut_read = f.read_regs(A, 3, 1);
+    }
+};
+
 bool has(const std::string& s, const std::string& want) {
     if (s.find(want) != std::string::npos) return true;
     std::fprintf(stderr, "  missing %s in %s\n", want.c_str(), s.c_str());
@@ -160,6 +220,7 @@ int sc_main(int argc, char** argv) {
     // access would unwind past the initiator's attached status extension.
     sc_report_handler::set_actions(SC_ERROR, SC_DISPLAY);
     bench b("b");
+    reset_bench r("r");
     sc_start(T * 20000.0);
 
     add_case("I2CS-01, I2CS-05, ADR 9: the 16-register device takes writes and serves reads with "
@@ -195,14 +256,26 @@ int sc_main(int argc, char** argv) {
         CHECK(b.faults.empty());
         CHECK_EQ(sc_report_handler::get_count(SC_ERROR), 0);
     });
-    add_case("I2CM-02, I2CM-07: at LT the device's 200 ns stretch of the ACK bit adds 20 clocks and "
-             "the master's 2 synchroniser clocks to each of the 14 bytes it acknowledges; it does not "
-             "stretch a byte it sends; UT has no clock, so n/a (UT)", [&] {
+    add_case("I2CM-02, I2CM-07: at LT, with PRESC = 0, the device's 200 ns hold of SCL in the ACK bit "
+             "adds 20 clocks to each of the 14 bytes it acknowledges, in place of the bit's own "
+             "wait; it does not stretch a byte it sends; UT has no clock, so n/a (UT)", [&] {
         std::ostringstream lt, ut;
         b.lt_i2cm->write_stats(lt);
         b.ut_i2cm->write_stats(ut);
-        CHECK(has(lt.str(), "\"stretch_cycles\":308,"));
+        CHECK(has(lt.str(), "\"stretch_cycles\":280,"));
         CHECK(has(ut.str(), "\"stretch_cycles\":\"n/a (UT)\","));
+    });
+    add_case("RST-01, LT-I2C-BYTE-REPLY: a reset of the master lets go of the lines and does not reset the "
+             "device: a byte it has taken stays taken, and the next START finds it ready", [&] {
+        const std::vector<unsigned> kept{0x5A, 1};
+        CHECK(r.lt_kept == kept);
+        CHECK(r.ut_kept == kept);
+        CHECK(r.lt_read == std::vector<std::uint8_t>{0x5A});
+        CHECK(r.ut_read == std::vector<std::uint8_t>{0x5A});
+        std::ostringstream lt;
+        r.lt_i2cm->write_stats(lt);
+        CHECK(has(lt.str(), "\"aborted_by_reset\":1,"));
+        CHECK(r.faults.empty());
     });
     return run_all(argc > 1 ? argv[1] : "");
 }

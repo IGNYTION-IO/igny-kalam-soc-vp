@@ -170,7 +170,7 @@ protected:
 };
 
 enum class access_outcome : std::uint8_t {
-    ok,                 // includes RO writes ignored and WO reads of zero (Spec v1.1 section 3)
+    ok,                 // includes RO writes ignored and WO reads of zero (Spec v1.2.1 section 3)
     hole,               // MAP-06: success, read 0, write ignored
     undefined_subword,  // MAP-03: undefined by the specification
     blocked,            // depends on a point the specification leaves open
@@ -225,6 +225,9 @@ public:
 
     // A device input change at `time` ticks. Recorded, never applied directly.
     void record_input(std::uint32_t port, std::uint64_t time, std::uint32_t value);
+    // Forget the input's recorded changes at `time` or later: what made them no longer will. Record
+    // the input's new value next. An edge already applied is not applied again.
+    void drop_inputs(std::uint32_t port, std::uint64_t time);
 
     // Apply every edge up to and including edge `cycle`. Returns false on a model fault.
     bool advance_to(std::uint64_t cycle);

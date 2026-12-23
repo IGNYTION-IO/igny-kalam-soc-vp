@@ -50,12 +50,13 @@ public:
     sc_core::sc_export<i2cm::i2c_device_if> i2c{"i2c"};
 
     // i2c_device_if
-    void start(const sc_core::sc_time& delay, const i2cm::bus_timing&) override;
-    void stop(const sc_core::sc_time& delay, const i2cm::bus_timing&) override;
+    sc_core::sc_time start(const sc_core::sc_time& delay, const i2cm::bus_timing&) override;
+    sc_core::sc_time stop(const sc_core::sc_time& delay, const i2cm::bus_timing&) override;
     i2cm::write_reply write(std::uint8_t byte, const sc_core::sc_time& delay,
                             const i2cm::bus_timing&) override;
     i2cm::read_reply read(bool master_nack, const sc_core::sc_time& delay,
                           const i2cm::bus_timing&) override;
+    void release(const sc_core::sc_time& delay) override;
 
     std::uint64_t commands() const { return commands_; }
 
@@ -68,9 +69,15 @@ protected:
     // Make the master's drive the core's input, from the command's first edge to its end. `scl`
     // and `sda` are the drive before the command.
     virtual void drive_lines(const schedule&, bool scl, bool sda) = 0;
-    // A prediction made from the slave's state at `from`; the view checks any byte it loads.
-    virtual void predicted(const core::prediction&, std::uint64_t from) = 0;
+    // The answer the master gets to a WRITE (its ACK) or a READ (its 8 bits), made when the command
+    // starts: the slave's SDA drive in each of the cycles `samples`, each used `sync` + 1 edges later.
+    virtual void answered(const bus_command&, const core::prediction&,
+                          const std::vector<std::uint64_t>& samples, std::uint32_t sync) = 0;
+    // Both lines go high at now + delay, and nothing of the last command's drive follows.
+    virtual void raise_lines(const sc_core::sc_time& delay) = 0;
     virtual std::uint64_t applied() const = 0;
+    // The resets published so far, if edges after the call's can have their own.
+    virtual const control_frame* controls() const = 0;
 
 private:
     const core& core_;
@@ -83,7 +90,9 @@ private:
 
 // LT: each command's line changes land on the clock edges of the master's quarter protocol, from
 // the edge the master starts it on. Exact to the clock, except where another device stretches SCL
-// during a command (the datasheet).
+// during a command (the datasheet). A command is answered whole when it starts; each bit of the
+// answer is then compared with what the slave drove when the master sampled it, and a difference is
+// a model fault.
 class lt final : private core_holder, public lt_view_base, public bus_device {
 public:
     params i2cs_params;
@@ -94,11 +103,8 @@ public:
     const core& functional_core() const { return i2cs_core; }
 
 private:
-    struct expected_load {
-        std::uint64_t edge;
-        std::uint8_t byte;
-    };
-    std::vector<expected_load> expected_; // bytes a READ's answer assumed, not yet checked
+    const control_frame& frame_;
+    answer_check answers_;
     std::uint64_t mismatches_ = 0;
     void validate_params(std::vector<std::string>& why) const override;
     void write_ip_stats(std::ostream&) const override;
@@ -108,9 +114,12 @@ private:
     bool begin(const sc_core::sc_time& delay, const i2cm::bus_timing&,
                std::uint64_t& first) override;
     void drive_lines(const schedule&, bool scl, bool sda) override;
-    void predicted(const core::prediction&, std::uint64_t from) override;
+    void answered(const bus_command&, const core::prediction&,
+                  const std::vector<std::uint64_t>& samples, std::uint32_t sync) override;
+    void raise_lines(const sc_core::sc_time& delay) override;
     std::uint64_t applied() const override { return eng().applied(); }
-    void check_loads();
+    const control_frame* controls() const override { return &frame_; }
+    void check_answers();
 };
 
 // UT: no time passes. Each command runs within the master's call over its clocks, as UT steps of
@@ -131,8 +140,12 @@ private:
     bool begin(const sc_core::sc_time& delay, const i2cm::bus_timing&,
                std::uint64_t& first) override;
     void drive_lines(const schedule&, bool scl, bool sda) override;
-    void predicted(const core::prediction&, std::uint64_t) override {}
+    // The command runs to its end within the call: nothing can change the answer.
+    void answered(const bus_command&, const core::prediction&,
+                  const std::vector<std::uint64_t>&, std::uint32_t) override {}
+    void raise_lines(const sc_core::sc_time& delay) override;
     std::uint64_t applied() const override { return eng().applied(); }
+    const control_frame* controls() const override { return nullptr; }
 };
 
 } // namespace kalam::ip::i2cs

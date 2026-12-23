@@ -6,9 +6,8 @@
 // Created     : 2026-11-27
 // Description : I2C master functional core.
 // =============================================================================
-// I2C master functional core. Spec v1.2: I2C master table (section 9), I2CM-01 to I2CM-07,
-// section 3 access rules, RST-01, RST-02, RST-03; I2CM-03 and I2CM-07 as the reference RTL's
-// description states them (kit v1.2.2, rtl_ref/p3_i2cm/spec.md; see the datasheet).
+// I2C master functional core. Spec v1.2.1: I2C master table (section 9), I2CM-01 to I2CM-08,
+// section 3 access rules, RST-01, RST-02, RST-03.
 #include <kalam/ip/i2cm/i2cm_core.hpp>
 #include <kalam/regs/generated/ids.hpp>
 
@@ -52,15 +51,16 @@ std::uint32_t command_periods(operation op) {
     return op == operation::write || op == operation::read ? 9u : 1u;
 }
 
-std::uint32_t q1_wait_clocks(std::uint32_t presc) {
-    // I2CM-07: with PRESC >= 2 the master's own SCL release has passed its synchroniser before
-    // quarter 1 ends; with PRESC < 2 it has not, and quarter 1 waits (2 - PRESC) clocks longer.
-    return presc < sync_clocks ? sync_clocks - presc : 0u;
+std::uint64_t q1_wait_clocks(std::uint32_t presc, std::uint64_t held) {
+    // I2CM-07: the third rising edge after SCL is high, against PRESC + 1 clocks.
+    const std::uint64_t seen = held + sync_clocks + 1u, quarter = std::uint64_t(presc) + 1u;
+    return seen > quarter ? seen - quarter : 0u;
 }
 
-std::uint32_t command_clocks(operation op, std::uint32_t presc) {
-    // I2CM-07: each bit is T = 4 x (PRESC + 1) clocks, plus the quarter-1 wait.
-    return command_periods(op) * (4u * (presc + 1u) + q1_wait_clocks(presc));
+std::uint32_t command_clocks(operation op, std::uint32_t presc, bool scl_high) {
+    // I2CM-07: each bit is T = 4 x (PRESC + 1) clocks, plus the wait of each bit that raises SCL.
+    const std::uint32_t bits = command_periods(op), waits = scl_high ? bits - 1u : bits;
+    return bits * 4u * (presc + 1u) + waits * std::uint32_t(q1_wait_clocks(presc));
 }
 
 namespace {
@@ -144,10 +144,12 @@ void core::start_command(const regs::write_plan& p, std::uint32_t ctrl_before, o
     const std::uint32_t presc = reg(ids::PRESC) & ids::PRESC_PRESCALER_MASK;
     const std::uint32_t quarter = presc + 1u;
     presc_ = presc;
+    started_high_ = scl_high_;
+    scl_high_ = c.op == operation::stop; // how this command leaves SCL
     switch (c.op) {
     case operation::start:
         ++counts_.starts;
-        // START clears ACK_ERR and sets BUS_ACTIVE on the edge BUSY rises (I2CM-03).
+        // START clears ACK_ERR and sets BUS_ACTIVE on the edge BUSY rises (I2CM-08).
         bank_.apply_hw(ids::STATUS, 0, ids::STATUS_ACK_ERR_MASK); // ACK_ERR: cleared by START
         bus_active_ = true;
         break;
@@ -156,21 +158,18 @@ void core::start_command(const regs::write_plan& p, std::uint32_t ctrl_before, o
         // I2CM-06: TXDATA is sampled when the WRITE starts.
         c.data = std::uint8_t(reg(ids::TXDATA) & ids::TXDATA_DATA_MASK);
         ++counts_.writes;
-        stretch_pending_ = true;
-        // I2CM-03: the ACK is sampled on the edge that starts quarter 2 of the ninth bit, two
+        // I2CM-08: the ACK is sampled on the edge that starts quarter 2 of the ninth bit, two
         // quarters before the command ends, after any stretch or synchroniser wait.
         ack_pending_ = true;
         ack_lead_ = 2u * quarter;
         break;
-    case operation::read:
-        ++counts_.reads;
-        stretch_pending_ = true;
-        break;
+    case operation::read: ++counts_.reads; break;
     }
+    stretch_pending_ = true; // I2CM-02: a slave can hold SCL in any command
     // I2CM-04: BUSY reads 1 from the next instruction.
     busy_ = true;
     current_ = c.op;
-    remaining_ = command_clocks(c.op, presc);
+    remaining_ = command_clocks(c.op, presc, started_high_);
     sink.emit(out_port_command, c.pack());
 }
 
@@ -192,7 +191,7 @@ void core::sample_ack(std::uint32_t reply_input) {
 }
 
 void core::complete(std::uint32_t reply_input) {
-    // BUSY falls on the edge the command finishes on the bus; STOP clears BUS_ACTIVE on that edge.
+    // I2CM-08: BUSY falls on the edge that ends the last quarter; STOP clears BUS_ACTIVE there.
     const reply r = reply::unpack(reply_input);
     switch (current_) {
     case operation::start: break;
@@ -212,12 +211,15 @@ void core::step(const edge_input& in, output_sink& sink) {
     if (!in.ctrl.rst_n) {
         // RST-01, RST-03: every register at its reset value; a command in progress ends.
         if (valid_ && busy_) ++counts_.aborted_by_reset;
+        // Between commands the master holds SCL low, except after a STOP (I2CM-03).
+        if (valid_ && (busy_ || !scl_high_)) sink.emit(out_port_release, 1u);
         bank_.reset();
         busy_ = false;
         stretch_pending_ = false;
         ack_pending_ = false;
         bus_active_ = false;
         remaining_ = 0;
+        scl_high_ = true; // the reset releases both lines and sets the synchronisers to 1
         valid_ = true;
         return;
     }

@@ -103,8 +103,8 @@ their own tests. Firmware that reads or writes a register of any of the four sto
 | Demo board | LEDs and buttons on the eight GPIO pins: live in the terminal (`--interactive`), or scripted and printed (`--press`, `--pins`) ([Try the demos](#try-the-demos)) |
 | SPI master, with an SPI loopback board device | Model only, at UT and LT; not in the chip yet |
 | SPI slave, with its boot port and mailbox, and an SPI boot host for its tests | Model only, at UT and LT; not in the chip yet. Three points that the specification leaves open are labelled provisional |
-| I2C master, with an I2C register board device | Model only, at UT and LT; not in the chip yet. Still follows Specification v1.2 |
-| I2C slave | Model only, at UT and LT; not in the chip yet. Still follows Specification v1.2, with its bus-edge timing taken from the reference RTL and labelled provisional |
+| I2C master, with an I2C register board device | Model only, at UT and LT; not in the chip yet. Follows Specification v1.2.1 |
+| I2C slave | Model only, at UT and LT; not in the chip yet. Follows Specification v1.2.1. One point that the specification leaves open, the clock edge on which the register pointer moves on after a byte that the master reads, follows the reference RTL and is labelled provisional |
 | GDB debugging | A GDB remote-protocol server bound to the core: breakpoints, watchpoints (including peripheral addresses; a write-only register needs `awatch`), single-step, register reads and writes, and memory reads, at UT and LT. Attach GDB to a firmware run from the command line with `vp/kalam_vp.py run <elf> --preset ut\|lt --gdb` ([step 8 of the setup guide](docs/GETTING_STARTED.md#8-debug-firmware-with-gdb)) |
 | Register map | Generated from the specification: C++ register banks, the firmware header `fw/kalam.h` and SystemVerilog constants |
 | Firmware | Start-up code, linker layout, and six demos: `blink`, `counters`, `toggle`, `button_counter`, `registers` and `week1_arith` |

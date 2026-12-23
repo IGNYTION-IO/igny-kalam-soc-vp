@@ -1,10 +1,9 @@
 # I2C master — datasheet
 
-**Kalam IP contract 3** · source: Kalam-SoC Specification, Spec v1.2, with I2CM-03 and I2CM-07 as
-the reference RTL's description states them (Clarifications) · rungs implemented: UT, LT (CX: not
-implemented; `abstraction = cx` is refused).
+**Kalam IP contract 3** · source: Kalam-SoC Specification, Spec v1.2.1 · rungs implemented: UT, LT
+(CX: not implemented; `abstraction = cx` is refused).
 
-**Specification IDs covered:** section 9 I2C master register table, I2CM-01 to I2CM-07, section 3
+**Specification IDs covered:** section 9 I2C master register table, I2CM-01 to I2CM-08, section 3
 register access rules and memory map ("word only"), MAP-03, MAP-06, KSB-04 (bus access admission),
 RST-01 to RST-03.
 
@@ -48,30 +47,40 @@ A store in cycle `c` takes effect at edge `c + 1`. "While BUSY = 1" means BUSY a
 
 | Event | Effect |
 | --- | --- |
-| `CMD` store of 0x01 (START), 0x02 (STOP), 0x04 (WRITE), 0x08 (READ) or 0x18 (READ with NACK), `EN = 1`, not busy | At edge `s = c + 1`: BUSY rises (reads 1 from the next instruction, I2CM-04) and one command record goes to every device. The command lasts its Durations (I2CM-07). A WRITE sends `TXDATA` as it is at `s` (I2CM-06). A START also clears `ACK_ERR` and sets `BUS_ACTIVE` at `s` (I2CM-03) |
-| The same, after a NACK (`ACK_ERR = 1`) | The same: a WRITE or READ runs (I2CM-03, I2CM-05). A READ leaves `ACK_ERR` at 1; a WRITE loads it from its own ACK |
+| `CMD` store of 0x01 (START), 0x02 (STOP), 0x04 (WRITE), 0x08 (READ) or 0x18 (READ with NACK), `EN = 1`, not busy | At edge `s = c + 1`: BUSY rises (reads 1 from the next instruction, I2CM-04) and one command record goes to every device. The command lasts its Durations (I2CM-07). A WRITE sends `TXDATA` as it is at `s` (I2CM-06). A START also clears `ACK_ERR` and sets `BUS_ACTIVE` at `s` (I2CM-08) |
+| The same, after a NACK (`ACK_ERR = 1`) | The same: a WRITE or READ runs. The master does nothing on its own after a NACK and holds SCL low until the next command (I2CM-03). A READ leaves `ACK_ERR` at 1; a WRITE loads it from its own ACK, so an acknowledged one clears it |
 | `CMD` store of any other value (none, several command bits, or `NACK` without `READ`) | Ignored (I2CM-05) |
 | `CMD` store, `EN = 0` | Ignored (I2CM-05) |
 | `CMD` store while busy | Ignored (I2CM-04) |
 | `CTRL` or `PRESC` store while busy | Ignored (I2CM-06) |
 | `TXDATA` store | Accepted, also while busy (I2CM-06) |
-| ACK sample edge of a WRITE: the edge that starts quarter 2 of its ACK bit, 2 × (`PRESC` + 1) clocks before its completion edge, after any stretch or synchroniser wait | `ACK_ERR` loads the ACK (I2CM-03): 1 when nobody acknowledged (counted in `nacked_writes`), 0 when a device did |
-| Completion edge | BUSY falls. STOP clears `BUS_ACTIVE`; a READ loads `RXDATA` |
+| ACK sample edge of a WRITE: the edge that starts quarter 2 of its ACK bit, 2 × (`PRESC` + 1) clocks before its completion edge, after any stretch or synchroniser wait | `ACK_ERR` loads the ACK (I2CM-03, I2CM-08): 1 when nobody acknowledged (counted in `nacked_writes`), 0 when a device did |
+| Completion edge: the end of the command's last quarter | BUSY falls. STOP clears `BUS_ACTIVE` (I2CM-08); a READ loads `RXDATA` |
 
 No store is refused: `blocked_accesses` stays 0.
 
-**Durations (I2CM-07).** Each bit is T = 4 × (`PRESC` + 1) clocks: START and STOP are one bit,
-WRITE and READ nine (8 data bits and the ACK). With `PRESC` ≥ 2 nothing is added. With `PRESC` < 2,
-outside every I2C speed mode, the master's own release of SCL has not passed its 2-flop
-synchroniser when quarter 1 ends, so every bit takes (2 − `PRESC`) clocks longer: a WRITE at
-`PRESC` = 0 takes 9 × (4 + 2) = 54 clocks. Each bit a slave stretches takes its stretch plus 2
-clocks longer.
+**Durations (I2CM-07).** Each bit is four quarters of `PRESC` + 1 clocks, T = 4 × (`PRESC` + 1)
+clocks in all. START and STOP are one bit, WRITE and READ nine (8 data bits and the ACK). Quarter 1
+starts when the master releases SCL. Quarter 2 starts on the later of two edges: `PRESC` + 1 clocks
+after quarter 1 starts, and the third rising clock edge after SCL is high at the pin (the 2-flop
+synchroniser, then the edge that acts).
 
-**Clock stretching (I2CM-02).** The devices answer a WRITE or READ when it starts, and each answer
-carries a stretch for each of the nine bits. In each bit the longest stretch wins (SCL is wired-AND).
-Each stretched bit adds its stretch, rounded up to whole clocks, and the synchroniser's 2 clocks;
-the sum is added on the first edge after the start. START and STOP are never stretched: the
-transaction-level interface has no stretch for them.
+| `PRESC` | START from an idle bus | Repeated START, STOP | WRITE, READ after a START |
+| --- | --- | --- | --- |
+| 0 | 4 | 4 + 2 = 6 | 36 + 18 = 54 |
+| 1 | 8 | 8 + 1 = 9 | 72 + 9 = 81 |
+| 2 or more | T | T | 9T |
+
+These are clocks, with no clock stretching. An idle bus is one after reset or a STOP: SCL is
+already high, so the first bit does not wait for the third edge. `PRESC` of 0 or 1 is outside every
+I2C speed mode.
+
+**Clock stretching (I2CM-02, I2CM-07).** The devices answer a command when it starts, and say for
+each of its bits how long they hold SCL low after the master releases it. In each bit the longest
+hold wins (SCL is wired-AND). The same rule then gives the bit its length: with SCL held for `n`
+whole clocks, quarter 1 lasts the longer of `PRESC` + 1 and `n` + 3 clocks. So a hold of up to
+`PRESC` − 2 clocks adds nothing (60 at the reset `PRESC` of 62), and with `PRESC` < 2 a hold
+replaces the bit's own wait. The clocks of all bits are added on the first edge after the start.
 
 **Wired-AND bus.** A WRITE is acknowledged when any device acknowledges it. A READ returns the AND
 of every device's byte; a device that is not sending returns 0xFF (SDA released). With no device on
@@ -82,22 +91,12 @@ with no START before it, and a STOP while the bus is idle, run like any other co
 then stays as it was (a STOP clears it).
 
 **Reset.** A reset edge returns every register to its reset value (RST-01, RST-03), clears
-`BUS_ACTIVE` and ends a command in progress without completing it (`aborted_by_reset`). The
-devices are not told. A `CMD` store accepted in the first reset cycle is cancelled by the reset
-edge (contract R4) and never reaches a device. `boot_hold` resets and stops nothing here (RST-02):
-a command started before it completes during it.
-
-## Clarifications
-
-Spec v1.2 governs. Where it does not name a cycle or a case, the model follows the reference RTL's
-description of this block (kit v1.2.2, `rtl_ref/p3_i2cm/spec.md`, section 4), which states each
-point below. None of them is a provisional choice, so no report carries a label for them.
-
-| Topic | As implemented | Spec v1.2 |
-| --- | --- | --- |
-| When `ACK_ERR` and `BUS_ACTIVE` change (I2CM-03, I2CM-04) | START clears `ACK_ERR` and sets `BUS_ACTIVE` on the edge BUSY rises. STOP clears `BUS_ACTIVE` with BUSY on its completion edge. A WRITE loads `ACK_ERR` on the edge that starts quarter 2 of its ACK bit, two quarters before BUSY falls | Does not name the cycle; consistent |
-| A WRITE or READ after a NACK (I2CM-03, I2CM-05) | It runs: `ACK_ERR = 1` is not an ignored-command condition. "Wait for firmware" means the master does nothing on its own; `ACK_ERR` stays 1 until the next START or until a WRITE loads it (Open items 1) | `ACK_ERR`: "slave did not acknowledge the last WRITE (cleared by the next START)"; consistent |
-| Durations (I2CM-07) | With `PRESC` ≥ 2, START and STOP take T and WRITE and READ 9T, plus, for each bit a slave stretches, the stretch and 2 clocks. With `PRESC` < 2 each bit takes (2 − `PRESC`) clocks longer | "plus any time a slave stretches the clock and up to 3 clocks of input-synchroniser latency". With `PRESC` < 2 a WRITE or READ exceeds that bound by up to 15 clocks; the model follows the reference RTL's description, which proposes new I2CM-07 wording |
+`BUS_ACTIVE` and ends a command in progress without completing it (`aborted_by_reset`). On the
+first reset edge the master lets go of both lines, and every device is told so (`release`, Ports); an
+idle bus has nothing to let go of, and no device is called. This is an event on the bus and not a
+reset of the devices: what a device has already taken stays taken. A `CMD` store accepted in the
+first reset cycle is cancelled by the reset edge (contract R4) and never reaches a device.
+`boot_hold` resets and stops nothing here (RST-02): a command started before it completes during it.
 
 ## Parameters
 
@@ -119,13 +118,13 @@ platform stops. Every parameter is then locked.
 ## Variant behaviors
 
 None: no parameter changes behavior yet. Every `PRESC` value is legal, including 0 (T = 4 clocks, and
-each bit 2 clocks longer: Durations).
+a wait in each bit that raises SCL: Durations).
 
 ## Rungs and deviations
 
 | Rung | Timing | Deviation |
 | --- | --- | --- |
-| LT | A command lasts its Durations (I2CM-07) in clocks of the configured period, from the edge after the store. Exact to the clock for every `PRESC` and every stretch the devices report | `LT-I2C-BYTE-REPLY`: the devices answer a whole byte, its ACK and the stretch of each of its bits when the WRITE or READ starts; SDA and SCL are not sampled bit by bit |
+| LT | A command lasts its Durations (I2CM-07) in clocks of the configured period, from the edge after the store. Exact to the clock for every `PRESC` and every hold of SCL the devices report | `LT-I2C-BYTE-REPLY`: the devices answer a whole command when it starts: the byte, its ACK and the stretch of each bit. SDA and SCL are not sampled bit by bit |
 | UT | No time passes. A command completes within its `CMD` store's `b_transport`, and a stretch takes no time. `busy_cycles` and `stretch_cycles` read `"n/a (UT)"` | `UT-COMMAND-INSTANT`: BUSY is never observed, and `STATUS` and `RXDATA` hold the command's result at the next access (I2CM-04, I2CM-07) |
 
 Both rungs run the same core, so for the same stores and device answers they give the same
@@ -147,18 +146,28 @@ edge the ACK, and the completion edge the byte. No answer arrives late (`lt_inpu
 
 `i2c_device_if` (`kalam/ip/i2cm/i2c_bus.hpp`):
 - `start(delay, timing)`, `stop(delay, timing)`: a START (or repeated START) or a STOP at
-  now + delay.
+  now + delay. Returns how long the device holds SCL low in that one bit, measured as below.
+- `release(delay)`: at now + delay the master's reset lets go of both lines. A command in progress
+  ends there, and its answer is not used. It does not reset the device, which keeps its registers
+  and its state. A device that places the master's line changes on the clock must drop those still
+  to come. One that takes each command whole needs nothing here (the default does nothing): a byte
+  it has accepted stays accepted, also when the reset cut it short on the wires
+  (`LT-I2C-BYTE-REPLY`).
 - `write(byte, delay, timing)`: the master sends `byte` starting at now + delay. Returns `ack` and
   `stretch`: for each of the nine bits (`ack_bit` = 8 last), how long the device holds SCL low
-  beyond the master's own clock; zero for a bit it does not stretch.
+  after the master releases it, that is, from the start of quarter 1; zero for a bit it does not
+  stretch. A device that counts from an earlier point, such as the SCL fall before, must subtract
+  the two quarters in between.
 - `read(master_nack, delay, timing)`: the master reads a byte starting at now + delay and answers
   it with a NACK when `master_nack` is set. Returns the `data` the device drives (0xFF when it is
   not sending) and its `stretch` per bit.
 - `timing` is the command's bit timing, so a device can place each line change on the master's
   clock: `clock` (the master's period at LT; zero at UT), `quarter` (`PRESC` + 1 clocks, latched
-  when the command starts), `q1_wait` (the clocks quarter 1 waits in every bit: 2 − `PRESC` when
-  `PRESC` < 2, otherwise 0) and `sync` (the 2 flops of the master's input synchronisers). Every
-  device gets the same timing for one command. A device that answers bytes only ignores it.
+  when the command starts), `q1_wait` (the clocks quarter 1 waits in each bit that raises SCL: 2 − `PRESC`
+  when `PRESC` < 2, otherwise 0), `sync` (the 2 flops of the master's input synchronisers) and
+  `scl_high` (SCL is high when the command starts, so its first bit does not wait). It includes no
+  device's stretch. Every device gets the same timing for one command. A device that answers bytes
+  only ignores it.
 
 A peripheral debug write is refused (0 bytes, `initiator-contract`); a debug read returns the
 register value with no side effect.
@@ -175,18 +184,18 @@ configuration identity. Debug reads change no statistic.
 | `blocked_accesses` | As every IP; the I2C master refuses no store, so 0 |
 | `cancelled_by_reset` | Stores accepted in the first reset cycle and cancelled by the reset edge |
 | `lt_input_skew` | Answers recorded after their sampling edge; 0 by construction |
-| `output_records`, `reset_edges` | As every IP |
+| `output_records`, `reset_edges` | As every IP; a record is a command started or the bus let go by a reset |
 | `starts`, `stops`, `byte_writes`, `byte_reads` | Commands started, by kind |
 | `completed` | Commands that reached their completion edge |
 | `nacked_writes` | WRITEs nobody acknowledged (each sets `ACK_ERR`) |
 | `busy_cycles` | Clocks applied with a command in progress, stretches and synchroniser waits included. LT only: `"n/a (UT)"` at UT, where no time passes (contract C3, C9) |
-| `stretch_cycles` | Clocks added by clock stretching, the 2 synchroniser clocks of each stretched bit included. LT only: `"n/a (UT)"` at UT |
+| `stretch_cycles` | Clocks that held SCL adds to the commands, beyond what they take without it (Clock stretching). LT only: `"n/a (UT)"` at UT |
 | `cmd_ignored_disabled` | `CMD` stores ignored because `EN = 0` (I2CM-05) |
 | `cmd_ignored_busy` | `CMD` stores ignored while busy (I2CM-04) |
 | `cmd_ignored_illegal` | `CMD` stores ignored because the value is not a command (I2CM-05) |
 | `config_ignored_busy` | `CTRL` or `PRESC` stores ignored while busy (I2CM-06) |
 | `aborted_by_reset` | Commands ended by a reset edge |
-| `saturated_stretches` | Commands whose stretching, synchroniser clocks included, exceeds 2^23 − 1 clocks; shortened to that and reported with `stretch-saturated`. Any stretch up to `sc_max_time()` in every bit is converted without overflow |
+| `saturated_stretches` | Commands to which stretching adds more than 2^23 − 1 clocks; shortened to that and reported with `stretch-saturated`. Any hold up to `sc_max_time()` in every bit is converted without overflow |
 
 ## Requirements → tests
 
@@ -195,32 +204,21 @@ configuration identity. Debug reads change no statistic.
 | Section 9 register table | `Construction…`, `Datasheet registers section…` |
 | RST-03 | `RST-03, section 3: reset values…` |
 | I2CM-01 | `I2CM-01, I2CM-04, I2CM-07: START, WRITE, READ with NACK and STOP…`, `I2CM-01, I2CM-05: a repeated START…`, `I2CM-01, I2CM-03, I2CM-07: with no device on the bus…` (LT), register device `I2CS-01, I2CS-05, ADR 9…` |
-| I2CM-02 | `I2CM-02, I2CM-07: the clocks a slave's stretching adds…`, `I2CM-01, I2CM-02, I2CM-04, I2CM-07, E6, R2…` (LT), `I2CM-02, I2CM-07: a stretch whose clocks…` (LT), register device `I2CM-02, I2CM-07: at LT the device's 200 ns stretch…` |
-| When `ACK_ERR` and `BUS_ACTIVE` change (Clarifications) | `I2CM-03, I2CM-04: START clears ACK_ERR…`, `I2CM-01, I2CM-03, I2CM-07: with no device on the bus…` (LT), `I2CM-03, I2CM-05: after a NACK a READ and a WRITE run…` (LT), `Contract 3: advance_idle(n)…` |
-| The bit timing each device gets (Ports) | `I2CM-07: every device gets each command's bit timing…`, I2C slave `I2CS-01 to I2CS-05, I2CS-08, TOP-03 at LT…` |
-| No provisional or latency label | `I2CM-03, I2CM-07 as the reference RTL describes them: no report…` |
+| I2CM-02 | `I2CM-02, I2CM-07: the clocks a slave's stretching adds…`, `I2CM-02, I2CM-07, I2CM-08: START from idle, WRITE, READ…` (LT), `I2CM-02, I2CM-07: a stretched bit's quarter 2…` (LT), `I2CM-01, I2CM-02, I2CM-04, I2CM-07, E6, R2…` (LT), `I2CM-02, I2CM-07: a stretch that adds more clocks…` (LT), register device `I2CM-02, I2CM-07: at LT, with PRESC = 0…` |
+| I2CM-08 | `I2CM-03, I2CM-08: START clears ACK_ERR…`, `I2CM-02, I2CM-07, I2CM-08: START from idle, WRITE, READ…` (LT), `I2CM-01, I2CM-03, I2CM-07: with no device on the bus…` (LT), `I2CM-03, I2CM-05: after a NACK a READ and a WRITE run…` (LT), `Contract 3: advance_idle(n)…` |
+| The bit timing each device gets (Ports) | `I2CM-07: the timing every device gets with each command…` (LT), `I2CM-07: every device gets each command's bit timing…`, I2C slave `I2CM-07, I2CS-09 at LT: at PRESC 0, 1, 2 and 5…` |
+| No provisional or latency label | `I2CM-07, I2CM-08: no report of either rung…` |
 | I2CM-03 | `I2CM-03, I2CM-05: a NACK sets ACK_ERR; a WRITE or READ after it runs…`, `I2CM-03, I2CM-05: after a NACK a READ and a WRITE run…` (LT), `I2CM-03, I2CM-05, UT-COMMAND-INSTANT…`, `Contract 3 cross-rung equivalence…` |
 | I2CM-04 | `I2CM-04, I2CM-06: CMD, CTRL and PRESC writes while BUSY = 1…`, `I2CM-02, I2CM-04, E6: a decoupled CPU's commands…` (LT) |
 | I2CM-05 | `I2CM-05: CMD is ignored while EN = 0…`, `I2CM-01, I2CM-05: a repeated START…` |
 | I2CM-06 | `I2CM-04, I2CM-06: …TXDATA is accepted and sampled when the next WRITE starts` |
-| I2CM-07 | `I2CM-07: T = 4 x (PRESC + 1) clocks…`, `I2CM-07: with PRESC < 2 every bit…`, `I2CM-01, I2CM-04, I2CM-07…`, `I2CM-01, I2CM-03, I2CM-07: with no device on the bus…` (LT), `I2CM-01, I2CM-02, I2CM-04, I2CM-07, E6, R2…` (LT) |
+| I2CM-07 | `I2CM-07: T = 4 x (PRESC + 1) clocks…`, `I2CM-07: with PRESC < 2 quarter 1 waits…`, `I2CM-02, I2CM-07, I2CM-08: START from idle, WRITE, READ…` (LT), `I2CM-01, I2CM-04, I2CM-07…`, `I2CM-01, I2CM-03, I2CM-07: with no device on the bus…` (LT), `I2CM-01, I2CM-02, I2CM-04, I2CM-07, E6, R2…` (LT) |
 | Section 3, MAP-03, MAP-06 | `Section 3, MAP-03, MAP-06: RO writes are ignored…` |
-| RST-01, RST-02, R4 | `RST-01, RST-02, R4: reset ends a command…` |
+| RST-01, RST-02, R4 | `RST-01, RST-02, R4: reset ends a command…`, `RST-01: the first edge of a reset lets go of both lines…`, `RST-01: at LT every device hears at the reset edge…`, I2C slave `RST-01 at LT: a reset of the whole chip at any point…`, 16-register device `RST-01, LT-I2C-BYTE-REPLY: a reset of the master…` |
 | K2 | `K2: accesses before the first reset edge…` |
 | Closed form (contract 3) | `Contract 3: advance_idle(n) equals n steps…` |
 | Parameters (C5) | `C5: unsupported presc_reset and clock_stretch are refused…` |
 
 ## Open items
 
-Each point awaits clarification of the named requirement.
-
-1. **`ACK_ERR` after an acknowledged WRITE that follows a NACK (I2CM-03).** The reference RTL's
-   description says `ACK_ERR` stays 1 until the next START, and also that a WRITE loads `ACK_ERR`;
-   Spec v1.2 defines it as "slave did not acknowledge the last WRITE". The model loads it, so an
-   acknowledged WRITE after a NACK reads 0, as the reference RTL (`rtl_ref/p3_i2cm/i2cm.sv`) does.
-2. **`PRESC` < 2 where the proposed I2CM-07 text and the reference RTL differ (I2CM-07).** The
-   model follows the text: every bit takes (2 − `PRESC`) clocks longer. In the reference RTL the wait happens only
-   when the master's own release of SCL has to pass the synchroniser, so a command issued while
-   SCL is already released (after reset or a STOP) has no wait in its first bit, and in a stretched
-   bit the wait overlaps the stretch. The model can be up to (2 − `PRESC`) clocks per such bit
-   longer than the RTL. This is outside every I2C speed mode.
+None.

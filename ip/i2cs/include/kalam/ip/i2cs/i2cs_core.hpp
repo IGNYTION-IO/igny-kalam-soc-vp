@@ -6,26 +6,24 @@
 // Created     : 2026-12-01
 // Description : I2C slave functional core.
 // =============================================================================
-// I2C slave functional core. Spec v1.2 section 9 (I2C slave table and external master protocol),
-// I2CS-01 to I2CS-08, TOP-02, TOP-03, section 3, RST-01 to RST-03. One implementation shared by
+// I2C slave functional core. Spec v1.2.1 section 9 (I2C slave table and external master protocol),
+// I2CS-01 to I2CS-09, TOP-02, TOP-03, section 3, RST-01 to RST-03. One implementation shared by
 // the UT and LT views; it knows no time, CPU, address or neighbour.
 //
 // The core works on the clock. Its two inputs are the external master's SCL and SDA drive (1:
 // released, 0: pulled low). The SDA line it sees is that drive AND its own (open drain, wired-AND).
 // Each line passes a 2-flop synchroniser (TOP-03) and a third flop for edge detection; on each
 // edge the core acts on at most one bus event, in the order START, STOP, SCL rise, SCL fall, after
-// that edge's core register write.
-//
-// Provisional (PROVISIONAL-I2C-SLAVE-EDGES): the Spec does not name the edge on which the slave
-// acts. Until that is clarified, the core acts on the edges of the reference RTL (kit v1.2.2,
-// rtl_ref/p4_i2cs/i2cs.sv): about 3 clocks after a line changes. See the datasheet.
+// that edge's core register write (I2CS-09).
 #pragma once
+#include <kalam/ip/answer_check.hpp>
 #include <kalam/ip/engine.hpp>
 #include <kalam/regs/bank.hpp>
 
 #include <array>
 #include <cstdint>
 #include <deque>
+#include <optional>
 #include <vector>
 
 namespace kalam::ip::i2cs {
@@ -95,8 +93,9 @@ struct bus_command {
 };
 struct command_clocks {
     std::uint32_t quarter = 1; // clocks per quarter, at least 1
-    std::uint32_t q1_wait = 0; // clocks quarter 1 waits in every bit
+    std::uint32_t q1_wait = 0; // clocks quarter 1 waits in each bit that raises SCL
     std::uint32_t sync = 2;    // flops in the master's SDA synchroniser
+    bool scl_high = false;     // SCL is high when the command starts: its first bit does not wait
 };
 // The master's drive from `edge` on: it holds these levels in cycle `edge` and after.
 struct line_drive {
@@ -158,6 +157,7 @@ public:
     std::size_t input_count() const override { return 2; }
     void step(const edge_input&, output_sink&) override;
     void advance_idle(std::uint64_t n, const ctrl_state&, const std::uint32_t* inputs) override;
+    void hold_reset(std::uint64_t n) override { edge_ += n; }
     std::optional<std::uint64_t> next_output_edge(std::uint64_t) const override {
         // At UT and LT the slave's SDA drive reaches the master as the views' answer to it, not as
         // an output record, so no edge changes a device-visible output.
@@ -166,11 +166,14 @@ public:
     void power_on(output_sink&) override {}
 
     // What the slave would drive on the edges after `from` (the last applied edge) if the master
-    // drove `drives` and nothing else happened: no core access, reset or other device. A copy of
-    // the bus logic runs from the current state; the core does not change. Cycles at or before
-    // `from` read the current drive. Before the first reset edge the slave drives nothing.
+    // drove `drives` and there were no core access and no other device. A copy of the bus logic
+    // runs from the current state; the core does not change. Each edge uses the reset `controls`
+    // has published for it; past the published range, or with no controls, the reset is taken to
+    // stay as it is. Cycles at or before `from` read the current drive. Before the first reset
+    // edge the slave drives nothing.
     prediction predict(std::uint64_t from, bool scl, bool sda, const std::vector<line_drive>& drives,
-                       const std::vector<std::uint64_t>& cycles) const;
+                       const std::vector<std::uint64_t>& cycles,
+                       const control_frame* controls = nullptr) const;
 
     // Observation for views, tests and statistics. Valid only after the first reset edge.
     bool ready() const { return valid_; }
@@ -180,6 +183,8 @@ public:
     const counts& counted() const { return counts_; }
     // The most recent bytes loaded to send (at most 64), oldest first.
     const std::deque<load>& loads() const { return loads_; }
+    // Whether the slave pulled SDA low, by cycle.
+    const pin_history& sda_low() const { return sda_low_; }
 
 private:
     regs::bank bank_;
@@ -189,8 +194,10 @@ private:
     std::uint64_t edge_ = 0; // the last edge applied
     counts counts_;
     std::deque<load> loads_;
+    pin_history sda_low_{false}; // TOP-02: released until the slave drives it
 
     reg_file file() const;
+    reg_file reset_file() const; // RST-03
     void run_edge(const regs::write_plan*, bool scl, bool sda);
 };
 

@@ -6,12 +6,16 @@
 # File        : run_checks.py
 # Created     : 2026-12-11
 # Description : Run the toggle, button_counter, registers and week1_arith demos on the virtual prototype.
+#               With --week1-split, run week1_arith on the Week 1 lab's split adder.
 # =============================================================================
 """Run the toggle, button_counter, registers and week1_arith demos on the virtual prototype and check them.
 
 - registers passes at ut and lt and prints its eleven step lines exactly, with the board off and
   with it on (--pins), where it also shows its OE and OUT writes on the pins;
 - week1_arith passes at ut and lt and prints ok for each of its 22 checks;
+- with --week1-split, week1_arith also passes on the Week 1 lab's split adder wrapper with a correct
+  adder (docs/WEEK1_LAB.md, part 6), in shadow and in rtl view, with the model's counts. This needs
+  a second build of the simulator, made in the directory that --week1-split names;
 - toggle, built with short delays, gives the expected --pins sequence, each step at least
   STEP_CYCLES after the one before;
 - button_counter, driven by --press scripts, prints the exact count= lines, shows each count on its
@@ -24,6 +28,7 @@ decides a verdict.
 
 Run with the managed Python, after building the simulator (docs/GETTING_STARTED.md):
     python3 -I -B tests/fw/demos/run_checks.py --simulator <build>/vp/kalam-vp-sim [--scratch <empty dir>]
+    python3 -I -B tests/fw/demos/run_checks.py --week1-split <new or earlier dir> --like <build>
 Without --scratch the firmware is built in a temporary directory, removed at the end.
 """
 import argparse
@@ -61,6 +66,13 @@ REGISTERS_PINS = [(0x00, 0x0f), (0x05, 0x0f), (0x0f, 0x0f), (0x0c, 0x0f), (0xf3,
 
 # week1_arith: one line per check of the adder and the comparator (fw/demos/week1_arith.c).
 WEEK1_CONSOLE = [f'{number:2} ok' for number in range(1, 23)]
+# The Week 1 lab's split wrapper: two 16-bit adders, the low half's cout is the high half's cin, so a
+# wrong cout shows. The program needs about 1 100 cycles; the budget only makes a lost one end quickly.
+SPLIT_WRAPPER = 'rtl/core/week1_split/alu_adder.sv'
+STUDENT_ADDER = 'tests/core_blocks/student/adder.sv'
+SPLIT_BUDGET = 100_000
+SPLIT_JOBS = min(4, os.cpu_count() or 1)  # CTest runs other tests beside this build
+COUNTS = re.compile(r' (cycles|steps)=([0-9]+) instret=([0-9]+) ')
 
 # toggle, built short: the delay between steps, and two rounds so that the round loop repeats.
 TOGGLE_STEP_CYCLES = 300
@@ -88,7 +100,7 @@ BUTTON_COUNTS = [1, 2, 3, 2, 1, 0, 31, 0, 1]
 SHORT_HOLD = 5_000
 SHORT_SCRIPT = [(1_000, UP), (8_000, UP), (15_000, DOWN), (22_000, DONE)]
 SHORT_COUNTS = [1, 2, 1]
-# At ut the count is of steps; a short hold keeps the run short (ut slows down on long runs).
+# At ut the count is of steps; a short hold keeps the run short.
 UT_HOLD = 500
 UT_SCRIPT = [(500, UP), (1_500, DOWN), (2_500, DOWN), (3_500, DONE)]
 UT_COUNTS = [1, 0, 31]
@@ -119,6 +131,31 @@ def build(fw, directory, demos, defines=''):
     result = subprocess.run(args, capture_output=True, text=True, env=env)
     check(result.returncode == 0, f'firmware build failed\n{result.stdout}{result.stderr}')
     return directory
+
+
+def split_simulator(tree, like, build, adder):
+    """Configure build from tree as like is configured, with the split wrapper and adder as
+    alu_adder, and build its simulator. An earlier build directory is configured again and reused."""
+    cache = {}
+    if (like / 'CMakeCache.txt').is_file():
+        for line in (like / 'CMakeCache.txt').read_text(errors='replace').splitlines():
+            if (match := re.fullmatch(r'([A-Za-z_][A-Za-z0-9_.-]*):[A-Z]+=(.*)', line)):
+                cache[match[1]] = match[2]
+    check('CMAKE_COMMAND' in cache and 'CMAKE_CXX_COMPILER' in cache,
+          f'{like} is not a configured build directory of this project')
+    sources = f'{tree / SPLIT_WRAPPER};{adder}'
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('MAKE', 'GNUMAKE'))}
+    steps = [[cache['CMAKE_COMMAND'], '-S', str(tree), '-B', str(build), '-G', cache.get('CMAKE_GENERATOR', 'Unix Makefiles'),
+              f'-DCMAKE_CXX_COMPILER={cache["CMAKE_CXX_COMPILER"]}', f'-DCMAKE_BUILD_TYPE={cache.get("CMAKE_BUILD_TYPE", "")}',
+              f'-DCMAKE_CXX_FLAGS={cache.get("CMAKE_CXX_FLAGS", "")}', f'-DKALAM_RTL_SRC_alu_adder={sources}'],
+             [cache['CMAKE_COMMAND'], '--build', str(build), '--target', 'kalam-vp-sim', '--parallel', str(SPLIT_JOBS)]]
+    for step in steps:
+        result = subprocess.run(step, capture_output=True, text=True, env=env)
+        tail = '\n'.join((result.stdout + result.stderr).splitlines()[-30:])
+        check(result.returncode == 0, f'week1_split: {" ".join(step[:2])} {step[2]} failed in {build}\n{tail}')
+    check(f'KALAM_RTL_SRC_alu_adder:STRING={sources}' in (build / 'CMakeCache.txt').read_text(errors='replace'),
+          f'week1_split: {build} does not use {sources} for alu_adder')
+    return build / 'vp/kalam-vp-sim'
 
 
 class Runner:
@@ -196,6 +233,26 @@ def week1_cases(runner, images):
         print(f'FW_DEMO_PASS {run.label} checks={len(run.console)}', flush=True)
 
 
+def week1_split_cases(runner, images):
+    elf = images / 'week1_arith.elf'
+    for preset in ('ut', 'lt'):
+        model = runner.run(f'week1_split_model_{preset}', elf, preset, '--max-cycles', SPLIT_BUDGET).passed(preset)
+        check(model.console == WEEK1_CONSOLE, f'{model.label}: console {model.console} is not {WEEK1_CONSOLE}')
+        counts = COUNTS.search(model.result)
+        check(counts is not None, f'{model.label}: no counts in {model.result!r}')
+        # shadow first: a wrong block stops it at the first wrong sum, where rtl may run on lost.
+        for view in ('shadow', 'rtl'):
+            run = runner.run(f'week1_split_{view}_{preset}', elf, preset, '--set', f'views.alu_adder={view}',
+                             '--max-cycles', SPLIT_BUDGET).passed(preset)
+            check(run.console == WEEK1_CONSOLE, f'{run.label}: console {run.console} is not {WEEK1_CONSOLE}')
+            views = re.search(r' views: (.*)$', run.result)
+            check(views is not None and f'alu_adder={view}' in views[1].split(),
+                  f'{run.label}: the result line does not say views: alu_adder={view}: {run.result!r}')
+            check(COUNTS.search(run.result) and COUNTS.search(run.result).groups() == counts.groups(),
+                  f'{run.label}: counts differ from the model\'s: {run.result!r} against {model.result!r}')
+            print(f'FW_DEMO_PASS {run.label} checks={len(run.console)} {counts[1]}={counts[2]} instret={counts[3]}', flush=True)
+
+
 def toggle_cases(runner, images):
     elf = images / 'toggle.elf'
     expected = [(0x00, 0xff)] + [(out, 0xff) for out in toggle_round() * TOGGLE_ROUNDS]
@@ -248,6 +305,12 @@ CASES = {'registers': registers_cases, 'week1_arith': week1_cases, 'toggle': tog
 
 def checks(args, scratch):
     fw = args.fw.resolve()
+    if args.week1_split:
+        tree = args.vp_root.resolve()
+        adder = args.adder.resolve() if args.adder else tree / STUDENT_ADDER
+        simulator = split_simulator(tree, args.like.resolve(), args.week1_split.resolve(), adder)
+        week1_split_cases(Runner(tree, simulator, None), build(fw, scratch / 'fw', ['week1_arith']))
+        return
     runner = Runner(args.vp_root.resolve(), args.simulator and args.simulator.resolve(), args.build and args.build.resolve())
     wanted = args.only or list(CASES)
     images = {}
@@ -265,11 +328,21 @@ def main():
     where = parser.add_mutually_exclusive_group(required=True)
     where.add_argument('--simulator', type=Path, help='the kalam-vp-sim executable to run')
     where.add_argument('--build', type=Path, help='configured project build directory (the runner builds the simulator)')
+    where.add_argument('--week1-split', type=Path, metavar='DIR',
+                       help="build a simulator in DIR (new, or made here before) with the Week 1 lab's split adder, "
+                            'and run week1_arith on it in model, shadow and rtl view; needs --like')
+    parser.add_argument('--like', type=Path, metavar='BUILD',
+                        help='with --week1-split: the configured build whose CMake, compiler, build type and flags DIR uses')
+    parser.add_argument('--adder', type=Path,
+                        help=f'with --week1-split: the adder module for the wrapper (default: {STUDENT_ADDER}, a correct one)')
     parser.add_argument('--scratch', type=Path, help='empty or absent directory for the firmware builds; kept')
     parser.add_argument('--fw', type=Path, default=ROOT / 'fw', help='firmware tree to build (default: fw/)')
-    parser.add_argument('--vp-root', type=Path, default=ROOT, help='tree holding vp/kalam_vp.py (default: this one)')
+    parser.add_argument('--vp-root', type=Path, default=ROOT,
+                        help='tree holding vp/kalam_vp.py, and the sources that --week1-split builds (default: this one)')
     parser.add_argument('--only', action='append', choices=sorted(CASES), help='run only these demos; repeatable')
     args = parser.parse_args()
+    if args.week1_split and (args.like is None or args.only):
+        parser.error('--week1-split needs --like and runs only its own cases, so not --only')
     try:
         if args.scratch is None:
             with tempfile.TemporaryDirectory(prefix='kalam-fw-demos-') as scratch:

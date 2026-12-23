@@ -6,9 +6,8 @@
 // Created     : 2026-12-01
 // Description : I2C slave functional core.
 // =============================================================================
-// I2C slave functional core. Spec v1.2: I2C slave table and external master protocol (section 9),
-// I2CS-01 to I2CS-08, TOP-02, TOP-03, section 3 access rules, RST-01 to RST-03. The edge on which
-// each bus event acts is provisional: it awaits clarification of I2CS-02 (see the datasheet).
+// I2C slave functional core. Spec v1.2.1: I2C slave table and external master protocol (section 9),
+// I2CS-01 to I2CS-09, TOP-02, TOP-03, section 3 access rules, RST-01 to RST-03.
 #include <kalam/ip/i2cs/i2cs_core.hpp>
 #include <kalam/regs/generated/ids.hpp>
 
@@ -127,7 +126,8 @@ edge_events bus_edge(bus_state& s, bool scl, bool sda, reg_file& regs) {
             }
             break;
         case phase::send_ack:
-            // The pointer advances after each byte sent, wrapping 7 -> 0.
+            // Section 9: the pointer advances after each byte sent, wrapping 7 -> 0. The edge is
+            // provisional (PROVISIONAL-I2C-SLAVE-READ-POINTER).
             s.pointer = (b.pointer + 1u) & 0x7u;
             if (!b.read) {
                 load_byte(s, ev, regs.reg[s.pointer]); // ACK: the next register
@@ -158,8 +158,7 @@ schedule master_schedule(const bus_command& c, const command_clocks& t, std::uin
                          bool scl, bool sda) {
     if (t.quarter == 0) throw std::invalid_argument("a quarter is at least one clock");
     schedule out;
-    const std::uint64_t q = t.quarter, w = t.q1_wait;
-    const std::uint64_t bit = 4 * q + w;
+    const std::uint64_t q = t.quarter;
     const unsigned nbits = c.op == bus_op::write || c.op == bus_op::read ? 9u : 1u;
     auto drive = [&](std::uint64_t edge, bool new_scl, bool new_sda) {
         if (new_scl == scl && new_sda == sda) return;
@@ -172,8 +171,11 @@ schedule master_schedule(const bus_command& c, const command_clocks& t, std::uin
         const std::uint64_t lag = std::uint64_t(t.sync) + 1;
         out.samples.push_back(q2 >= lag ? q2 - lag : 0);
     };
+    std::uint64_t q0 = first;
     for (unsigned b = 0; b < nbits; ++b) {
-        const std::uint64_t q0 = first + b * bit, q1 = q0 + q, q2 = q1 + q + w, q3 = q2 + q;
+        // I2CM-07: quarter 1 waits in each bit that raises SCL.
+        const std::uint64_t wait = b == 0 && t.scl_high ? 0 : t.q1_wait;
+        const std::uint64_t q1 = q0 + q, q2 = q1 + q + wait, q3 = q2 + q;
         switch (c.op) {
         case bus_op::start:
             drive(q0, scl, true);  // release SDA (SCL may be low: a repeated START)
@@ -201,8 +203,9 @@ schedule master_schedule(const bus_command& c, const command_clocks& t, std::uin
             drive(q3, false, sda);
             break;
         }
+        q0 = q3 + q;
     }
-    out.end = first + nbits * bit;
+    out.end = q0;
     return out;
 }
 
@@ -262,6 +265,14 @@ reg_file core::file() const {
     return f;
 }
 
+reg_file core::reset_file() const {
+    reg_file f;
+    const regs::reg_desc* r = bank_.describe().registers;
+    for (regs::reg_id i = 0; i < register_count; ++i) f.reg[i] = std::uint8_t(r[i].reset_value);
+    f.addr = reset_address_;
+    return f;
+}
+
 void core::run_edge(const regs::write_plan* p, bool scl, bool sda) {
     // 1. The core's register write, so the bus logic sees it: a byte sent to the master and a
     // START's address include a store on the same edge.
@@ -308,6 +319,7 @@ void core::run_edge(const regs::write_plan* p, bool scl, bool sda) {
         loads_.push_back({edge_, ev.loaded_byte});
         if (loads_.size() > 64) loads_.pop_front();
     }
+    sda_low_.record(edge_, bus_.sda_oe);
 }
 
 void core::step(const edge_input& in, output_sink&) {
@@ -318,6 +330,7 @@ void core::step(const edge_input& in, output_sink&) {
         bank_.reset();
         bus_ = bus_state{};
         bus_.address = reset_address_;
+        sda_low_.record(edge_, false);
         valid_ = true;
         return;
     }
@@ -343,12 +356,15 @@ void core::advance_idle(std::uint64_t n, const ctrl_state& ctrl, const std::uint
 
 core::prediction core::predict(std::uint64_t from, bool scl, bool sda,
                                const std::vector<line_drive>& drives,
-                               const std::vector<std::uint64_t>& cycles) const {
+                               const std::vector<std::uint64_t>& cycles,
+                               const control_frame* controls) const {
     prediction out;
     out.sda_oe.assign(cycles.size(), false);
     if (!valid_ || cycles.empty()) return out;
     bus_state s = bus_;
     reg_file f = file();
+    bool reset = controls && from > 0 && controls->published(from - 1) &&
+                 !controls->at(from - 1).rst_n;
     for (std::size_t i = 0; i < cycles.size(); ++i)
         if (cycles[i] <= from) out.sda_oe[i] = s.sda_oe;
     const std::uint64_t last = *std::max_element(cycles.begin(), cycles.end());
@@ -360,9 +376,24 @@ core::prediction core::predict(std::uint64_t from, bool scl, bool sda,
             sda = drives[next].sda;
             ++next;
         }
-        if (s.settled(scl, sda && !s.sda_oe)) {
-            // Nothing changes until the next drive is sampled, on the edge after it.
-            const std::uint64_t until = next < drives.size() ? drives[next].edge + 1 : last + 1;
+        // Edge k uses ctrl(k - 1). `same_to` is the last edge known to use the same controls.
+        std::uint64_t same_to = no_cycle;
+        if (controls && controls->published(k - 1)) {
+            reset = !controls->at(k - 1).rst_n;
+            const std::uint64_t through = controls->constant_through(k - 1);
+            if (controls->published(through + 1)) same_to = through + 1;
+        }
+        if (reset) {
+            // RST-01, RST-03: as step() leaves them.
+            s = bus_state{};
+            s.address = reset_address_;
+            f = reset_file();
+        }
+        if (reset || s.settled(scl, sda && !s.sda_oe)) {
+            // Nothing changes until the next drive is sampled, on the edge after it, or the
+            // controls change.
+            std::uint64_t until = next < drives.size() ? drives[next].edge + 1 : last + 1;
+            if (same_to != no_cycle) until = std::min(until, same_to + 1);
             for (std::size_t i = 0; i < cycles.size(); ++i)
                 if (cycles[i] >= k && cycles[i] < until) out.sda_oe[i] = s.sda_oe;
             k = until - 1;

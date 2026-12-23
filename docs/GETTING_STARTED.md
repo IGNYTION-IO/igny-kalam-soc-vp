@@ -6,12 +6,14 @@ the repository root.
 
 ## 1. What you need
 
-- **Linux on x86-64.** Tested on a Debian-based workstation. Ubuntu, including Ubuntu under
-  WSL 2 on Windows 11, should work the same way.
+- **Linux on x86-64.** The build and tests were run on Ubuntu 22.04 and on a Debian-based
+  workstation. Ubuntu under WSL 2 on Windows 11 should work the same way. The SystemC library that
+  igny installs needs glibc 2.34 or newer; `ldd --version` shows yours.
 - **The igny CLI**, installed with its foundation package. Get it from the
   [Crucible download page](https://ignytion.io/download). Confirm this file exists:
   `~/Crucible/packages/igny_foundation_pkg_ubuntu_3.12.10.0/Python/bin/python3`.
-- **A host C and C++ compiler** at `/usr/bin/gcc` and `/usr/bin/g++` (tested with GCC 15.2),
+- **A host C and C++ compiler** at `/usr/bin/gcc` and `/usr/bin/g++` (tested with GCC 11.4,
+  Ubuntu 22.04's default, and GCC 15.2),
   and **git**. On Ubuntu: `sudo apt install build-essential git`.
 - About **2 GB free in `/tmp`** for the RTL checks, and 8 GB of RAM or more.
 
@@ -95,7 +97,8 @@ igny run ctest --test-dir "$BUILD" -j8
 ```
 
 The build should finish with no warnings, and CTest should end with
-`100% tests passed`. A first build takes a minute or two.
+`100% tests passed`. A first build takes a minute or two. The first CTest run also builds a second
+simulator, with the Week 1 lab's split adder, so it takes longer than the runs after it.
 
 The tests cover the core, the memories and every peripheral model at the untimed (UT) and loosely
 timed (LT) levels, the chip composition, the RTL core blocks, the firmware demos and the GDB

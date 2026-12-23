@@ -7,9 +7,9 @@
 # Created     : 2026-11-27
 # Description : Mutation proofs for the I2C master and the I2C register test device.
 # =============================================================================
-"""Mutation proof for the I2C master: the section 9 table check, I2CM-01 to I2CM-07 (I2CM-03 and
-I2CM-07 as the reference RTL describes them: the commands after a NACK, ACK_ERR loaded by each WRITE, the
-synchroniser clocks), reset (RST-01, RST-02, R4), the closed form, the bus port's wired-AND and
+"""Mutation proof for the I2C master: the section 9 table check, I2CM-01 to I2CM-08 (the commands
+after a NACK, ACK_ERR loaded by each WRITE, the start of quarter 2 with and without a held SCL, the
+STATUS edges), reset (RST-01, RST-02, R4), the closed form, the bus port's wired-AND and
 timing (E6), the labels, the parameters (C5), the statistics (C9) and the I2C register test
 device.
 
@@ -56,18 +56,30 @@ MUTANTS = {
 
     # ---- I2CM-04, I2CM-07: BUSY and duration --------------------------------------------------
     "period-without-plus-one (I2CM-07)": [
-        (C, "return command_periods(op) * (4u * (presc + 1u) + q1_wait_clocks(presc));",
-         "return command_periods(op) * (4u * (presc ? presc : 1u) + q1_wait_clocks(presc));")],
-    "presc-latency-dropped (I2CM-07)": [
-        (C, "    return presc < sync_clocks ? sync_clocks - presc : 0u;", "    return 0u * presc;")],
-    "presc-latency-per-command (I2CM-07)": [
-        (C, "return command_periods(op) * (4u * (presc + 1u) + q1_wait_clocks(presc));",
-         "return command_periods(op) * 4u * (presc + 1u) + q1_wait_clocks(presc);")],
-    "presc-latency-fixed (I2CM-07)": [
-        (C, "presc < sync_clocks ? sync_clocks - presc : 0u;", "presc < sync_clocks ? sync_clocks : 0u;")],
-    "presc-latency-three-clocks (I2CM-07)": [
-        (C, "presc < sync_clocks ? sync_clocks - presc : 0u;",
-         "presc < sync_clocks + 1u ? sync_clocks + 1u - presc : 0u;")],
+        (C, "return bits * 4u * (presc + 1u) +", "return bits * 4u * (presc ? presc : 1u) +")],
+    "quarter-2-on-the-quarter-alone (I2CM-07)": [
+        (C, "return seen > quarter ? seen - quarter : 0u;", "return 0u * seen * quarter;")],
+    "quarter-2-on-the-second-edge (I2CM-07)": [
+        (C, "held + sync_clocks + 1u,", "held + sync_clocks,")],
+    "quarter-2-on-the-fourth-edge (I2CM-07)": [
+        (C, "held + sync_clocks + 1u,", "held + sync_clocks + 2u,")],
+    "quarter-2-after-both (I2CM-07)": [
+        (C, "return seen > quarter ? seen - quarter : 0u;", "return held ? seen - 1u : seen > quarter ? seen - quarter : 0u;")],
+    "wait-once-per-command (I2CM-07)": [
+        (C, "waits = scl_high ? bits - 1u : bits;", "waits = scl_high ? 0u : 1u;")],
+    "idle-bus-waits-in-bit-0 (I2CM-07)": [
+        (C, "waits = scl_high ? bits - 1u : bits;", "waits = scl_high ? bits : bits;")],
+    "idle-bus-never-waits (I2CM-07)": [
+        (C, "waits = scl_high ? bits - 1u : bits;", "waits = scl_high ? 0u : bits;")],
+    "stop-leaves-scl-low (I2CM-07)": [
+        (C, "scl_high_ = c.op == operation::stop;", "scl_high_ = false;")],
+    "start-leaves-scl-high (I2CM-07)": [
+        (C, "scl_high_ = c.op == operation::stop;",
+         "scl_high_ = c.op == operation::stop || c.op == operation::start;")],
+    "byte-leaves-scl-high (I2CM-03)": [
+        (C, "scl_high_ = c.op == operation::stop;", "scl_high_ = c.op != operation::start;")],
+    "reset-leaves-scl-low (RST-01)": [
+        (C, "        scl_high_ = true; // the reset releases both lines and sets the synchronisers to 1\n", "")],
     "byte-eight-periods (I2CM-07)": [
         (C, "? 9u : 1u;", "? 8u : 1u;")],
     "busy-not-reported (I2CM-04)": [
@@ -85,8 +97,10 @@ MUTANTS = {
     # ---- I2CM-02: clock stretching ------------------------------------------------------------
     "stretch-ignored (I2CM-02)": [
         (C, "    remaining_ += s;\n", "")],
-    "start-stretched (I2CM-02)": [
-        (C, "        ++counts_.starts;\n", "        ++counts_.starts;\n        stretch_pending_ = true;\n")],
+
+    "start-and-stop-not-stretched (I2CM-02)": [
+        (C, "    stretch_pending_ = true; // I2CM-02",
+         "    stretch_pending_ = c.op == operation::write || c.op == operation::read; // I2CM-02")],
 
     # ---- I2CM-03: ACK_ERR and the commands after a NACK ---------------------------------------
     "nack-not-flagged (I2CM-03)": [
@@ -102,8 +116,8 @@ MUTANTS = {
     "start-keeps-ack-err (I2CM-03)": [
         (C, "bank_.apply_hw(ids::STATUS, 0, ids::STATUS_ACK_ERR_MASK);", "(void)0;")],
 
-    # ---- the STATUS phase (I2CM-03, I2CM-04) ---------------------------------------------------
-    "start-phase-at-completion (I2CM-03)": [
+    # ---- the STATUS phase (I2CM-08) -------------------------------------------------------------
+    "start-phase-at-completion (I2CM-08)": [
         (C, "        bank_.apply_hw(ids::STATUS, 0, ids::STATUS_ACK_ERR_MASK); // ACK_ERR: cleared by START\n"
             "        bus_active_ = true;\n",
          ""),
@@ -112,19 +126,19 @@ MUTANTS = {
          "        bank_.apply_hw(ids::STATUS, 0, ids::STATUS_ACK_ERR_MASK);\n"
          "        bus_active_ = true;\n"
          "        break;")],
-    "bus-active-at-completion (I2CM-03)": [
+    "bus-active-at-completion (I2CM-08)": [
         (C, "        bus_active_ = true;\n        break;", "        break;"),
         (C, "    case operation::start: break;", "    case operation::start: bus_active_ = true; break;")],
-    "ack-sampled-at-completion (I2CM-03)": [
+    "ack-sampled-at-completion (I2CM-08)": [
         (C, "if (ack_pending_ && remaining_ == ack_lead_)", "if (ack_pending_ && remaining_ == 0)"),
         (C, "if (ack_pending_ && n >= remaining_ - ack_lead_)", "if (ack_pending_ && n >= remaining_)")],
-    "ack-lead-one-quarter (I2CM-03)": [
+    "ack-lead-one-quarter (I2CM-08)": [
         (C, "ack_lead_ = 2u * quarter;", "ack_lead_ = quarter;")],
-    "ack-lead-fixed-clocks (I2CM-03)": [
+    "ack-lead-fixed-clocks (I2CM-08)": [
         (C, "ack_lead_ = 2u * quarter;", "ack_lead_ = 2u + 0u * quarter;")],
     "closed-form-ack-late (contract 3)": [
         (C, "if (ack_pending_ && n >= remaining_ - ack_lead_)", "if (ack_pending_ && n > remaining_ - ack_lead_)")],
-    "ack-lead-without-plus-one (I2CM-03)": [
+    "ack-lead-without-plus-one (I2CM-08)": [
         (C, "const std::uint32_t quarter = presc + 1u;", "const std::uint32_t quarter = presc ? presc : 1u;")],
     "provisional-label-kept": [
         (V, "    own_param(i2cm_params.clock_stretch);\n}\n\nvoid lt::",
@@ -176,8 +190,28 @@ MUTANTS = {
         (C, "        busy_ = false;\n        stretch_pending_ = false;\n",
          "        stretch_pending_ = false;\n")],
     "reset-keeps-bus-active (RST-01)": [
-        (C, "        bus_active_ = false;\n        remaining_ = 0;\n        valid_ = true;",
-         "        remaining_ = 0;\n        valid_ = true;")],
+        (C, "        ack_pending_ = false;\n        bus_active_ = false;\n", "        ack_pending_ = false;\n")],
+    "reset-does-not-let-go (RST-01)": [
+        (C, "        if (valid_ && (busy_ || !scl_high_)) sink.emit(out_port_release, 1u);\n", "")],
+    "reset-lets-go-only-in-a-command (RST-01)": [
+        (C, "if (valid_ && (busy_ || !scl_high_)) sink", "if (valid_ && busy_) sink")],
+    "reset-lets-go-only-between-commands (RST-01)": [
+        (C, "if (valid_ && (busy_ || !scl_high_)) sink", "if (valid_ && !scl_high_) sink")],
+    "reset-lets-go-of-an-idle-bus (RST-01)": [
+        (C, "if (valid_ && (busy_ || !scl_high_)) sink", "if (valid_) sink")],
+    "only-one-device-hears-the-release (RST-01)": [
+        (V, "for (int i = 0; i < bus.size(); ++i) bus[i]->release(delay);",
+         "if (bus.size()) bus[0]->release(delay);")],
+    "release-at-kernel-time (E6)": [
+        (V, "bus[i]->release(delay);", "bus[i]->release(0.0 * delay);")],
+    "lt-release-unknown (RST-01)": [
+        (V, "void lt::deliver_to_devices(const output_record& r, const sc_time& delay) {\n"
+            "    if (let_go(r, delay)) return;\n",
+         "void lt::deliver_to_devices(const output_record& r, const sc_time& delay) {\n")],
+    "ut-release-unknown (RST-01)": [
+        (V, "void ut::deliver_to_devices(const output_record& r, const sc_time& delay) {\n"
+            "    if (let_go(r, delay)) return;\n",
+         "void ut::deliver_to_devices(const output_record& r, const sc_time& delay) {\n")],
     "boot-hold-resets (RST-02)": [
         (C, "    if (!valid_) return; // before",
          "    if (in.ctrl.boot_hold) { bank_.reset(); busy_ = false; }\n    if (!valid_) return; // before"),
@@ -189,38 +223,48 @@ MUTANTS = {
         (V, "combined.ack = combined.ack || w.ack;", "combined.ack = w.ack;")],
     "read-from-last-device": [
         (V, "combined.data = std::uint8_t(combined.data & d.data);", "combined.data = d.data;")],
-    "stretch-rounded-down (I2CM-02)": [
-        (V, "const auto clocks = v / p + (v % p != 0 ? 1u : 0u);", "const auto clocks = v / p;")],
-    "stretch-ceiling-wraps (I2CM-02)": [
-        (V, "const auto clocks = v / p + (v % p != 0 ? 1u : 0u);",
-         "const auto clocks = (v + p - 1) / p;")],
-    "read-stretch-ignored (I2CM-02)": [
-        (V, "            widen(d.stretch);\n", "")],
+    "hold-rounded-up (I2CM-07)": [
+        (V, "= stretch[b].value() / period.value();",
+         "= (stretch[b].value() + period.value() - 1) / period.value();")],
+    "hold-added-whole (I2CM-07)": [
+        (V, "total += q1_wait_clocks(presc, held > cap ? cap : held) - unstretched;",
+         "total += (held > cap ? cap : held) + 0u * unstretched;")],
+    "hold-added-to-the-wait (I2CM-07)": [
+        (V, "total += q1_wait_clocks(presc, held > cap ? cap : held) - unstretched;",
+         "total += q1_wait_clocks(presc, held > cap ? cap : held) + 0u * unstretched;")],
+    "idle-bit-0-hold-short (I2CM-07)": [
+        (V, "unstretched = b == 0 && scl_high ? 0 : own_wait;", "unstretched = own_wait;")],
+    "idle-command-holds-long (I2CM-07)": [
+        (V, "unstretched = b == 0 && scl_high ? 0 : own_wait;", "unstretched = scl_high ? 0 : own_wait;")],
+    "low-bit-0-hold-long (I2CM-07)": [
+        (V, "unstretched = b == 0 && scl_high ? 0 : own_wait;", "unstretched = b == 0 ? 0 : own_wait;")],
+    "hold-of-the-last-bit-only (I2CM-07)": [
+        (V, "total += q1_wait_clocks(presc, held > cap ? cap : held) - unstretched;",
+         "total = q1_wait_clocks(presc, held > cap ? cap : held) - unstretched;")],
+    "hold-uncapped (I2CM-02)": [
+        (V, "held > cap ? cap : held", "held > cap ? held : held")],
     "write-stretch-ignored (I2CM-02)": [
-        (V, "            widen(w.stretch);\n", "")],
+        (V, "            for (unsigned b = 0; b < byte_bits; ++b) widen(b, w.stretch[b]);\n", "")],
+    "read-stretch-ignored (I2CM-02)": [
+        (V, "            for (unsigned b = 0; b < byte_bits; ++b) widen(b, d.stretch[b]);\n", "")],
+    "start-stretch-ignored (I2CM-02)": [
+        (V, "widen(0, bus[i]->start(delay, timing));", "bus[i]->start(delay, timing);")],
+    "stop-stretch-ignored (I2CM-02)": [
+        (V, "widen(0, bus[i]->stop(delay, timing));", "bus[i]->stop(delay, timing);")],
     "stretch-from-last-device (I2CM-02)": [
-        (V, "if (s[b] > stretch[b]) stretch[b] = s[b];", "stretch[b] = s[b];")],
-    "stretch-last-bit-only (I2CM-07)": [
-        (V, "total += (clocks > reply::max_stretch ? reply::max_stretch : clocks) + sync_clocks;",
-         "total = (clocks > reply::max_stretch ? reply::max_stretch : clocks) + sync_clocks;")],
-    "stretch-sync-dropped (I2CM-07)": [
-        (V, "total += (clocks > reply::max_stretch ? reply::max_stretch : clocks) + sync_clocks;",
-         "total += (clocks > reply::max_stretch ? reply::max_stretch : clocks);")],
-    "sync-added-to-unstretched-bits (I2CM-07)": [
-        (V, "        if (s == SC_ZERO_TIME) continue;\n",
-         "        if (s == SC_ZERO_TIME) {\n            total += sync_clocks;\n            continue;\n        }\n")],
+        (V, "if (s > stretch[b]) stretch[b] = s;", "stretch[b] = s;")],
     "devices-told-at-kernel-time (E6)": [
-        (V, "case operation::start: bus[i]->start(delay, timing); break;",
-         "case operation::start: bus[i]->start(SC_ZERO_TIME, timing); break;")],
+        (V, "bus[i]->start(delay, timing)", "bus[i]->start(SC_ZERO_TIME, timing)")],
     "timing-quarter-is-presc (I2CM-07)": [
-        (V, "const bus_timing timing{period, presc + 1u, q1_wait_clocks(presc), sync_clocks};",
-         "const bus_timing timing{period, presc, q1_wait_clocks(presc), sync_clocks};")],
+        (V, "const bus_timing timing{period, presc + 1u, own_wait, sync_clocks, scl_high};", "const bus_timing timing{period, presc, own_wait, sync_clocks, scl_high};")],
     "timing-wait-dropped (I2CM-07)": [
-        (V, "const bus_timing timing{period, presc + 1u, q1_wait_clocks(presc), sync_clocks};",
-         "const bus_timing timing{period, presc + 1u, 0u, sync_clocks};")],
+        (V, "const bus_timing timing{period, presc + 1u, own_wait, sync_clocks, scl_high};", "const bus_timing timing{period, presc + 1u, 0u * own_wait, sync_clocks, scl_high};")],
+    "timing-idle-bus-not-told (I2CM-07)": [
+        (V, "const bus_timing timing{period, presc + 1u, own_wait, sync_clocks, scl_high};", "const bus_timing timing{period, presc + 1u, own_wait, sync_clocks, scl_high && false};")],
     "timing-clock-dropped": [
-        (V, "const bus_timing timing{period, presc + 1u, q1_wait_clocks(presc), sync_clocks};",
-         "const bus_timing timing{SC_ZERO_TIME, presc + 1u, q1_wait_clocks(presc), sync_clocks};")],
+        (V, "const bus_timing timing{period, presc + 1u, own_wait, sync_clocks, scl_high};", "const bus_timing timing{SC_ZERO_TIME, presc + 1u, own_wait, sync_clocks, scl_high};")],
+    "timing-idle-bus-not-latched (I2CM-07)": [
+        (C, "    started_high_ = scl_high_;\n", "")],
     "timing-presc-not-latched (I2CM-07)": [
         (C, "    presc_ = presc;\n", "")],
     "lt-reply-at-kernel-time (E6)": [

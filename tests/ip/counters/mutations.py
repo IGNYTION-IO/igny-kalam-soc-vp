@@ -79,6 +79,8 @@ MUTANTS = {
         (V, "    if (!engine_.ready() || held_) {", "    if (false) {")],
     "ut-last-retirement-not-yet-counted (A5)": [
         (V, "    advance_steps(n + 1);", "    advance_steps(n);")],
+    "ut-control-history-kept-forever (cost grows with run length)": [
+        (V, "    if (applied > 0) ut_frame.forget_before(applied - 1);", "    (void)applied;")],
     "accept-high-half-latch-false (T8)": [
         (CV, "    if (high_half_latch.get_value()) return true;",
          "    if (true || high_half_latch.get_value()) return true;")],

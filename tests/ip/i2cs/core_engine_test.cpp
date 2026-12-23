@@ -7,20 +7,21 @@
 // Description : I2C slave functional core and edge engine tests.
 // =============================================================================
 // I2C slave functional core and the shared edge engine, without SystemC.
-// Expected values are typed by hand from Spec v1.2 (section 9 I2C slave table and external master
-// protocol, I2CS-01 to I2CS-08, TOP-02, TOP-03, section 3, MAP-03, MAP-06, RST-01 to RST-03), the
-// I2C master's quarter protocol (I2CM-07, as the reference RTL's description states it) and
-// Kalam IP contract 3 (K2). Where the Spec does not name the edge, the expected edge is the one the
-// reference RTL (kit v1.2.2) acts on (provisional): a line change driven in cycle c is acted on at
-// edge c + 3.
+// Expected values are typed by hand from Spec v1.2.1 (section 9 I2C slave table and external master
+// protocol, I2CS-01 to I2CS-09, TOP-02, TOP-03, section 3, MAP-03, MAP-06, RST-01 to RST-03), the
+// I2C master's quarter protocol (I2CM-07) and Kalam IP contract 3 (K2). I2CS-09: a line change
+// driven in cycle c is acted on at edge c + 3.
 #include "../common/check.hpp"
 
 #include <kalam/ip/engine.hpp>
 #include <kalam/ip/i2cs/i2cs_core.hpp>
 #include <kalam/regs/generated/banks.hpp>
 
+#include <algorithm>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace kalam::ip;
@@ -148,11 +149,22 @@ bool same(const drives& a, const drives& b) {
     return true;
 }
 
+// Element `i` of a result, or an empty one past its end: a result that is too short then fails its
+// check, and the cases after it still run.
+template <class V>
+typename V::value_type item(const V& v, std::size_t i) {
+    return i < v.size() ? typename V::value_type(v[i]) : typename V::value_type{};
+}
+template <class V>
+typename V::value_type last(const V& v) {
+    return item(v, v.size() - 1);
+}
+
 // The byte the master reads from the slave's SDA drive at its 8 samples (released reads 1).
 std::uint8_t byte_of(const std::vector<bool>& oe) {
     std::uint8_t v = 0;
     for (unsigned b = 0; b < 8; ++b)
-        if (!oe[b]) v = std::uint8_t(v | (0x80u >> b));
+        if (!item(oe, b)) v = std::uint8_t(v | (0x80u >> b));
     return v;
 }
 
@@ -198,6 +210,13 @@ TEST_CASE("I2CM-07: the master's drive, quarter by quarter: START, WRITE with th
                drives{{75, true, true}, {79, false, true}}));
     CHECK(s.samples == std::vector<std::uint64_t>{75}); // q2 = 78, through 2 flops: cycle 75
     CHECK_EQ(s.end, 80u);
+    // The same WRITE with SCL already high: bit 0 has no wait (4 clocks), so its quarter 2 is at 28
+    // and everything from there is 2 edges earlier.
+    s = S::master_schedule({S::bus_op::write, 0xA5, false}, {1, 2, 2, true}, 26, true, true);
+    CHECK(same(drives(s.drives.begin(), s.drives.begin() + 4),
+               drives{{29, false, true}, {30, false, false}, {31, true, false}, {35, false, false}}));
+    CHECK(s.samples == std::vector<std::uint64_t>{73});
+    CHECK_EQ(s.end, 78u);
     // READ with NACK, Q = 2: SDA stays released; samples at q2 - 3 of bits 0 to 7.
     s = S::master_schedule({S::bus_op::read, 0, true}, {2, 0, 2}, 0, false, true);
     CHECK_EQ(s.drives.size(), 18u);
@@ -281,12 +300,11 @@ TEST_CASE("I2CS-01, I2CS-05: a read; the pointer selects the first register and 
     CHECK_EQ(g.counted(325).starts, 2u);
     CHECK_EQ(g.counted(325).discarded_bytes, 0u);
     const auto addr = g.write(330, (0x42 << 1) | 1); // matched at 457
-    CHECK(g.oe(addr.samples[0])); // ACK at the master's sample, cycle 463
+    CHECK(g.oe(item(addr.samples, 0))); // ACK at the master's sample, cycle 463
     // The ACK bit's SCL fall (470) is acted on at 473: REG5 is captured and bit 7 driven.
     CHECK_EQ(g.counted(472).bytes_sent, 0u);
     CHECK_EQ(g.counted(473).bytes_sent, 1u);
-    CHECK(!g.core.loads().empty() && g.core.loads().back().edge == 473u &&
-          g.core.loads().back().byte == 0xC3u);
+    CHECK(last(g.core.loads()).edge == 473u && last(g.core.loads()).byte == 0xC3u);
     CHECK(!g.oe(473));        // bit 7 of 0xC3 is 1: released
     // What the slave drives at each of the next READ's samples, predicted from edge 474.
     g.e.advance_to(474);
@@ -302,14 +320,15 @@ TEST_CASE("I2CS-01, I2CS-05: a read; the pointer selects the first register and 
     std::size_t differ = 0;
     std::uint64_t sent616 = 99, sent617 = 99;
     for (std::size_t i = 0; i < every.size(); ++i) { // edge by edge, in order
-        differ += g.oe(every[i]) != bool(all.sda_oe[i]);
+        differ += g.oe(every[i]) != item(all.sda_oe, i);
         if (every[i] == 616) sent616 = g.core.counted().bytes_sent;
         if (every[i] == 617) sent617 = g.core.counted().bytes_sent;
     }
     CHECK_EQ(differ, 0u);
     for (std::size_t b = 0; b < 8; ++b)
-        CHECK_EQ(bool(all.sda_oe[rd.samples[b] - 475]), bool(p.sda_oe[b]));
-    CHECK(all.loads.size() == 1 && all.loads[0].edge == 617u && all.loads[0].byte == 0x3Cu);
+        CHECK_EQ(item(all.sda_oe, item(rd.samples, b) - 475), item(p.sda_oe, b));
+    CHECK(all.loads.size() == 1 && item(all.loads, 0).edge == 617u &&
+          item(all.loads, 0).byte == 0x3Cu);
     CHECK_EQ(sent616, 1u);
     CHECK_EQ(sent617, 2u);
     CHECK_EQ(g.core.bus_logic().pointer, 6u);
@@ -363,7 +382,7 @@ TEST_CASE("I2CS-01: another address is not acknowledged and the slave ignores th
     rig g;
     g.start(10);
     const auto a = g.write(26, 0x43 << 1);
-    CHECK(!g.oe(a.samples[0])); // NACK
+    CHECK(!g.oe(item(a.samples, 0))); // NACK
     g.write(170, 0x02);         // not a pointer: ignored
     g.write(314, 0x99);
     CHECK_EQ(g.rd(0x08, 460), 0u); // REG2
@@ -389,14 +408,14 @@ TEST_CASE("I2CS-06: an ADDR write while addressed takes effect at the next START
     g.stop(458);
     g.start(474);                     // acted on at 474 + 11 = 485
     const auto old_a = g.write(490, 0x42 << 1);
-    // Not addressed, after the START: the reference RTL takes ADDR at each START, so this store
-    // too waits for the next one (provisional).
+    // Not addressed, after the START: I2CS-09 takes ADDR on the edge that acts on each START, so
+    // this store too waits for the next one.
     CHECK(g.ok(ADDR, 0x42, 500));
-    CHECK(!g.oe(old_a.samples[0])); // compared with 0x10
+    CHECK(!g.oe(item(old_a.samples, 0))); // compared with 0x10
     g.start(634);                     // repeated START, acted on at 634 + 11 = 645
     CHECK(g.ok(ADDR, 0x21, 644));     // stored on the START's edge 645: in force for this START
     const auto new_a = g.write(650, 0x21 << 1);
-    CHECK(g.oe(new_a.samples[0]));
+    CHECK(g.oe(item(new_a.samples, 0)));
     CHECK_EQ(g.rd(STATUS, 800), ADDRESSED | MW);
     CHECK_EQ(g.counted(800).other_addresses, 1u);
     CHECK_EQ(g.counted(800).address_matches, 2u);
@@ -411,6 +430,107 @@ TEST_CASE("TOP-02: the slave sees SDA as the wired-AND of both drives: releasing
     CHECK_EQ(g.rd(STATUS, 171), ADDRESSED);
     CHECK_EQ(g.rd(STATUS, 172), 0u); // released at 169, seen rising at 172 with SCL high
     CHECK_EQ(g.counted(172).stops, 1u);
+}
+
+TEST_CASE("I2CS-09: a START clears ADDRESSED and releases SDA on the edge that acts on it") {
+    rig g;
+    g.start(10);
+    // The address with R, so the master leaves SDA released through bit 7, whose SCL fall at 150 is
+    // acted on at 153: ADDRESSED, and SDA pulled low for the ACK.
+    const auto s = S::master_schedule({S::bus_op::write, 0x85, false}, {4, 0, 2}, 26, g.scl, g.sda);
+    for (const auto& d : s.drives)
+        if (d.edge <= 150) g.drive(d.edge, d.scl, d.sda);
+    // SCL is high again from 151, so the slave's own fall of SDA at 153 is a START on the bus.
+    g.drive(151, true, true);
+    CHECK_EQ(g.rd(STATUS, 153), ADDRESSED);
+    CHECK(g.oe(153));
+    CHECK_EQ(g.rd(STATUS, 155), ADDRESSED);
+    CHECK(g.oe(155));
+    CHECK_EQ(g.counted(155).starts, 1u);
+    CHECK_EQ(g.rd(STATUS, 156), 0u); // the line fell in cycle 153: acted on at 156
+    CHECK(!g.oe(156));
+    CHECK_EQ(g.counted(156).starts, 2u);
+}
+
+TEST_CASE("I2CS-09: a STOP clears ADDRESSED and releases SDA on the edge that acts on it") {
+    rig g;
+    g.start(10);
+    // The address with W holds SDA low through bit 7, whose SCL fall at 150 is acted on at 153:
+    // ADDRESSED, and SDA pulled low for the ACK.
+    const auto s = S::master_schedule({S::bus_op::write, 0x42 << 1, false}, {4, 0, 2}, 26, g.scl, g.sda);
+    for (const auto& d : s.drives)
+        if (d.edge <= 150) g.drive(d.edge, d.scl, d.sda);
+    // SCL is high again from 151 and the master lets SDA rise at 152, before the slave pulls it low:
+    // a STOP on the bus, acted on at 155.
+    g.drive(151, true, false);
+    g.drive(152, true, true);
+    CHECK_EQ(g.rd(STATUS, 154), ADDRESSED);
+    CHECK(g.oe(154));
+    CHECK_EQ(g.counted(154).stops, 0u);
+    CHECK_EQ(g.rd(STATUS, 155), 0u);
+    CHECK(!g.oe(155));
+    CHECK_EQ(g.counted(155).stops, 1u);
+}
+
+// Section 9: the pointer advances after each data byte. I2CS-09 names the edge for a byte the master
+// writes, not for one it reads, so this edge is the reference RTL's and the views label it
+// PROVISIONAL-I2C-SLAVE-READ-POINTER.
+TEST_CASE("Section 9, provisional edge: the pointer of a read advances on the SCL fall that ends the "
+          "master's answer; a START or STOP made before that fall leaves it unchanged") {
+    rig g;
+    CHECK(g.ok(REG5, 0xC3, 2));
+    CHECK(g.ok(REG6, 0x3C, 3));
+    g.start(10);
+    g.write(26, 0x42 << 1);
+    g.write(170, 0x05);
+    g.start(314);
+    g.write(330, (0x42 << 1) | 1);
+    // The READ from 474 up to the ninth bit's SCL rise (606), answered NACK; then SDA falls at 610
+    // with SCL still high: a repeated START with no SCL fall before it.
+    const auto s = S::master_schedule({S::bus_op::read, 0, true}, {4, 0, 2}, 474, g.scl, g.sda);
+    for (const auto& d : s.drives)
+        if (d.edge <= 606) g.drive(d.edge, d.scl, d.sda);
+    g.drive(610, true, false);
+    CHECK_EQ(g.counted(613).starts, 3u);
+    CHECK_EQ(g.core.bus_logic().pointer, 5u);
+    g.drive(614, false, false);
+    g.write(618, (0x42 << 1) | 1); // bit 7's SCL fall at 742; the ACK's at 758 is acted on at 761
+    CHECK_EQ(g.counted(761).bytes_sent, 2u);
+    CHECK_EQ(unsigned(last(g.core.loads()).byte), 0xC3u); // REG5 again
+
+    // The same read with its ninth bit ended: the SCL fall at 614 is acted on at 617.
+    rig h;
+    CHECK(h.ok(REG5, 0xC3, 2));
+    CHECK(h.ok(REG6, 0x3C, 3));
+    h.start(10);
+    h.write(26, 0x42 << 1);
+    h.write(170, 0x05);
+    h.start(314);
+    h.write(330, (0x42 << 1) | 1);
+    h.read(474, true);
+    h.e.advance_to(616);
+    CHECK_EQ(h.core.bus_logic().pointer, 5u);
+    h.e.advance_to(617);
+    CHECK_EQ(h.core.bus_logic().pointer, 6u);
+    h.start(618);
+    h.write(634, (0x42 << 1) | 1); // the ACK's SCL fall at 774 is acted on at 777
+    CHECK_EQ(h.counted(777).bytes_sent, 2u);
+    CHECK_EQ(unsigned(last(h.core.loads()).byte), 0x3Cu); // REG6
+
+    // A STOP before the fall: the ninth bit is an ACK, and SDA rises at 610 with SCL still high.
+    rig i;
+    i.start(10);
+    i.write(26, 0x42 << 1);
+    i.write(170, 0x05);
+    i.start(314);
+    i.write(330, (0x42 << 1) | 1);
+    const auto t = S::master_schedule({S::bus_op::read, 0, false}, {4, 0, 2}, 474, i.scl, i.sda);
+    for (const auto& d : t.drives)
+        if (d.edge <= 606) i.drive(d.edge, d.scl, d.sda);
+    i.drive(610, true, true);
+    CHECK_EQ(i.counted(613).stops, 1u);
+    CHECK_EQ(i.counted(700).bytes_sent, 1u);
+    CHECK_EQ(i.core.bus_logic().pointer, 5u);
 }
 
 TEST_CASE("I2CS-07: a START or STOP before all 8 bits discards the byte") {
@@ -460,6 +580,44 @@ TEST_CASE("RST-01, RST-02: reset ends a transaction and returns every register a
     CHECK_EQ(g.counted(741).bytes_written, 1u);
     CHECK_EQ(g.rd(REG0, 810), 0xE1u);
     CHECK_EQ(g.rd(STATUS, 811), ADDRESSED | MW);
+    CHECK(g.faults.empty());
+}
+
+TEST_CASE("RST-01: a reset of several cycles keeps the edge count: a byte captured after it carries the "
+          "edge it was captured on") {
+    // 5 cycles of reset, then 11. No core access follows: one would bring a wrong count right again.
+    rig g(frame({{5, RUN}, {20, RST}, {31, RUN}}));
+    g.start(40);
+    g.write(56, 0x42 << 1);
+    g.write(200, 0x00);
+    g.start(344);
+    g.write(360, (0x42 << 1) | 1); // the ACK bit's SCL fall at 500 is acted on at 503
+    CHECK_EQ(g.counted(502).bytes_sent, 0u);
+    CHECK_EQ(g.counted(503).bytes_sent, 1u);
+    CHECK_EQ(last(g.core.loads()).edge, 503u);
+}
+
+TEST_CASE("The engine forgets an input's changes from a time on, that time included, and keeps the ones "
+          "before it") {
+    rig g;
+    g.drive(20, true, false); // START, acted on at 23
+    g.drive(40, true, true);  // STOP, at 43
+    g.drive(60, true, false); // START, at 63
+    g.e.drop_inputs(S::in_port_sda, 40 * P);
+    g.e.drop_inputs(S::in_port_scl, 40 * P);
+    CHECK_EQ(g.counted(22).starts, 0u);
+    CHECK_EQ(g.counted(100).starts, 1u);
+    CHECK_EQ(g.core.counted().stops, 0u);
+    g.e.record_input(S::in_port_sda, 110 * P, 1); // the input's next value: a STOP, at 113
+    CHECK_EQ(g.counted(112).stops, 0u);
+    CHECK_EQ(g.counted(113).stops, 1u);
+    bool refused = false;
+    try {
+        g.e.drop_inputs(2, 0);
+    } catch (const std::out_of_range&) {
+        refused = true;
+    }
+    CHECK(refused); // two inputs, 0 and 1
     CHECK(g.faults.empty());
 }
 
@@ -543,6 +701,71 @@ TEST_CASE("predict: the core's state does not change; edges before `from` read t
     CHECK_EQ(g.core.counted().address_matches, before);
     S::core fresh{D::soc_i2cs0};
     CHECK(fresh.predict(0, true, true, {}, {5}).sda_oe == std::vector<bool>{false});
+}
+
+TEST_CASE("predict, RST-01, RST-03: a published reset sets the registers, the address and the bus logic "
+          "of the prediction on its edge; past the published range the reset stays as it was") {
+    // ADDR = 0x10 and REG0 = 0x9D until a reset in cycles 200 to 202.
+    const std::vector<std::pair<std::uint64_t, ctrl_state>> resets{{1, RUN}, {200, RST}, {203, RUN}};
+    rig g(frame(resets));
+    CHECK(g.ok(ADDR, 0x10, 2));
+    CHECK(g.ok(REG0, 0x9D, 3));
+    g.e.advance_to(8);
+    std::vector<S::line_drive> drives;
+    std::vector<std::uint64_t> samples;
+    auto add = [&](S::bus_op op, std::uint64_t first, std::uint8_t byte, bool nack) {
+        const auto s = S::master_schedule({op, byte, nack}, {4, 0, 2}, first, g.scl, g.sda);
+        for (const auto& d : s.drives) {
+            g.drive(d.edge, d.scl, d.sda);
+            drives.push_back(d);
+        }
+        samples.insert(samples.end(), s.samples.begin(), s.samples.end());
+    };
+    add(S::bus_op::start, 10, 0, false);
+    add(S::bus_op::write, 26, 0x10 << 1, false);        // ACK sampled in cycle 159
+    add(S::bus_op::start, 210, 0, false);
+    add(S::bus_op::write, 226, 0x42 << 1, false);       // 359: the reset address
+    add(S::bus_op::write, 370, 0x00, false);            // 503
+    add(S::bus_op::start, 514, 0, false);
+    add(S::bus_op::write, 530, (0x42 << 1) | 1, false); // 663
+    add(S::bus_op::read, 674, 0, true);                 // 679, 695, ... 791: REG0 = 0x00 again
+    const auto p = g.core.predict(8, true, true, drives, samples, &g.frame);
+    CHECK(p.sda_oe == std::vector<bool>(12, true));
+    CHECK_EQ(p.loads.size(), 1u);
+    CHECK_EQ(last(p.loads).edge, 673u);
+    CHECK_EQ(unsigned(last(p.loads).byte), 0x00u);
+    // With no resets known the slave keeps address 0x10, and acknowledges nothing after the first.
+    std::vector<bool> first_only(12, false);
+    first_only[0] = true;
+    CHECK(g.core.predict(8, true, true, drives, samples).sda_oe == first_only);
+    // Published through cycle 199: running, as it was. Through 200 or 202: reset from there on.
+    for (std::uint64_t horizon : {199ull, 200ull, 202ull}) {
+        scripted_control known(RST, horizon);
+        for (const auto& [c, s] : resets) known.set_from(c, s);
+        CHECK(g.core.predict(8, true, true, drives, samples, &known).sda_oe == first_only);
+    }
+    // The reset edge is 201, for a slave that pulls SDA low for the ACK from 157 to 172.
+    for (const auto& [reset, low_in_159] : {std::pair<std::uint64_t, bool>{157, false}, {158, false},
+                                            {159, true}, {160, true}}) {
+        scripted_control known(RST);
+        known.set_from(1, RUN);
+        known.set_from(reset, RST);
+        CHECK_EQ(item(g.core.predict(8, true, true, drives, {159}, &known).sda_oe, 0), low_in_159);
+    }
+    // What the slave then does is what was predicted.
+    g.e.advance_to(800);
+    for (std::size_t i = 0; i < samples.size(); ++i)
+        CHECK(g.core.sda_low().in(samples[i]) == std::optional<bool>(item(p.sda_oe, i)));
+    // A prediction that starts inside a reset nobody has published the end of stays in it.
+    rig h(frame(resets));
+    h.e.advance_to(201);
+    scripted_control inside(RST, 200);
+    for (const auto& [c, s] : resets) inside.set_from(c, s);
+    std::vector<S::line_drive> later(drives);
+    later.erase(later.begin(), std::find_if(later.begin(), later.end(),
+                                            [](const S::line_drive& d) { return d.edge >= 210; }));
+    CHECK(h.core.predict(201, true, true, later, {359}, &inside).sda_oe == std::vector<bool>{false});
+    CHECK(h.core.predict(201, true, true, later, {359}, &h.frame).sda_oe == std::vector<bool>{true});
 }
 
 int main(int argc, char** argv) { return kalam::test::run_all(argc > 1 ? argv[1] : ""); }
